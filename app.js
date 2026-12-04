@@ -1355,7 +1355,7 @@ function mediaTile(m, showBook) {
   const label = showBook && book ? `${book.title} · ${m.nickname}` : m.nickname;
   if (m.kind === 'photo') {
     return `<button class="photo-tile" type="button" data-action="open-photo" data-id="${esc(m.id)}">
-      <img src="${esc(m.url)}" alt="${esc(m.caption || '모임 사진')}" loading="lazy">
+      <img src="${esc(m.url)}" alt="" loading="lazy">
       ${m.caption ? `<span class="photo-cap">${esc(m.caption)}</span>` : ''}
     </button>`;
   }
@@ -2073,6 +2073,7 @@ async function submitEntry(form) {
   try {
     await S.store.addEntry({ roomId: S.roomId, bookId: S.bookId, sentence, thought: fv(form, 'thought'), page: fv(form, 'page') });
     S.entryDraft = null;
+    try { form.reset(); } catch (e) {}
     toast('한 문장을 남겼어요 ✨');
     await refreshRoom({ quiet: true });
   } finally {
