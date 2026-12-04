@@ -6,6 +6,13 @@
 
 /* ---------------- 0. 상수 ---------------- */
 const CONFIG_KEY = 'rc_config_v1';
+/* 배포용 기본 연결값: 링크만 열어도 바로 '여러 기기에서 함께' 모드로 열립니다.
+   anon public key는 공개되어도 되는 키이고, 실제 접근 제어는 Supabase의 RLS 정책이 합니다.
+   service_role 키는 절대 여기에 넣지 마세요. */
+const DEFAULT_SUPABASE = {
+  supabaseUrl: 'https://pchngvhkhegkixvaeggs.supabase.co',
+  supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBjaG5ndmhraGVna2l4dmFlZ2dzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNDE4NjUsImV4cCI6MjExMTkxNzg2NX0.ErqMTE414HYN36pnVH6I6EDFchBHIH5TLjE5241rMaU',
+};
 const DB_KEY = 'rc_db_v1';
 const MYROOMS_KEY = 'rc_myrooms_v1';
 const UID_KEY = 'rc_uid_v1';
@@ -898,13 +905,20 @@ function friendly(msg) {
 function loadConfig() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  // 사용자가 직접 '로컬로 되돌리기'를 누른 경우에만 기기 저장 모드로 엽니다.
+  if (saved.localOnly) return { supabaseUrl: '', supabaseAnonKey: '' };
   return {
-    supabaseUrl: saved.supabaseUrl || '',
-    supabaseAnonKey: saved.supabaseAnonKey || '',
+    supabaseUrl: String(saved.supabaseUrl || '').trim() || DEFAULT_SUPABASE.supabaseUrl,
+    supabaseAnonKey: String(saved.supabaseAnonKey || '').trim() || DEFAULT_SUPABASE.supabaseAnonKey,
   };
 }
 function saveConfig(cfg) {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify({ supabaseUrl: cfg.supabaseUrl.trim(), supabaseAnonKey: cfg.supabaseAnonKey.trim() }));
+  const next = {
+    supabaseUrl: String(cfg.supabaseUrl || '').trim(),
+    supabaseAnonKey: String(cfg.supabaseAnonKey || '').trim(),
+  };
+  if (cfg.localOnly) next.localOnly = true;
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
 }
 
 const S = {
@@ -2196,7 +2210,7 @@ const clickActions = {
     copyText(link, '초대 링크를 복사했어요. 붙여넣기 해 주세요.');
   },
   'use-local': () => {
-    saveConfig({ supabaseUrl: '', supabaseAnonKey: '' });
+    saveConfig({ supabaseUrl: '', supabaseAnonKey: '', localOnly: true });
     toast('로컬 모드로 되돌립니다...');
     setTimeout(() => location.reload(), 500);
   },
