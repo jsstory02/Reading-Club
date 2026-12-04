@@ -831,7 +831,7 @@ class SupabaseStore {
     const up = await this.sb.storage.from(BUCKET).upload(path, blob, {
       contentType: blob.type || 'application/octet-stream', cacheControl: '3600', upsert: false,
     });
-    if (up.error) throw new Error('파일을 올리지 못했어요: ' + up.error.message);
+    if (up.error) throw new Error(friendly('파일을 올리지 못했어요: ' + up.error.message));
     const pub = this.sb.storage.from(BUCKET).getPublicUrl(path);
     const { data, error } = await this.sb.from('media').insert({
       room_id: roomId, book_id: bookId, kind, storage_path: path, url: pub.data.publicUrl,
@@ -853,7 +853,7 @@ class SupabaseStore {
     const small = await compressImage(file, 700, 0.82);
     const path = `${roomId}/covers/${uuid()}.jpg`;
     const up = await this.sb.storage.from(BUCKET).upload(path, small, { contentType: small.type || 'image/jpeg', cacheControl: '3600' });
-    if (up.error) throw new Error('표지 사진을 올리지 못했어요: ' + up.error.message);
+    if (up.error) throw new Error(friendly('표지 사진을 올리지 못했어요: ' + up.error.message));
     return this.sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
   }
 
@@ -895,6 +895,7 @@ class SupabaseStore {
 
 function friendly(msg) {
   const m = String(msg || '');
+  if (/Bucket not found|bucket.*not found/i.test(m)) return '사진·녹음 저장소(reading-club-media 버킷)가 아직 Supabase에 없어요. 모임장이 Storage 버킷을 만들면 바로 올릴 수 있습니다.';
   if (/duplicate key/i.test(m)) return '이미 있는 값이에요. 다시 시도해 주세요.';
   if (/row-level security|violates row-level/i.test(m)) return '권한이 없어요. 모임 초대 링크로 다시 참여해 주세요.';
   if (/Failed to fetch|NetworkError/i.test(m)) return '인터넷 연결을 확인해 주세요.';
