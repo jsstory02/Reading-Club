@@ -1663,9 +1663,20 @@ const Rec = {
   blob: null, url: '', bookId: '', duration: 0, maxMs: 5 * 60 * 1000,
 };
 
+function isAppleDevice() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return /Macintosh/i.test(ua) && !/Chrome|Chromium|Edg|Firefox/i.test(ua);
+}
+/** 아이폰/사파리는 AAC(mp4), 그 밖(안드로이드·크롬)은 Opus(webm).
+ *  아이폰은 MP4 안의 Opus를 재생하지 못하므로 녹음은 기기에 맞는 형식으로 남깁니다. */
 function pickMime() {
   if (!window.MediaRecorder) return '';
+  const order = isAppleDevice()
+    ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
+    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
   try {
+    for (const t of order) if (MediaRecorder.isTypeSupported(t)) return t;
     for (const t of AUDIO_TYPES) if (MediaRecorder.isTypeSupported(t)) return t;
   } catch (e) {}
   return '';
@@ -2311,6 +2322,19 @@ document.addEventListener('change', (ev) => {
     setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
 });
+
+document.addEventListener('error', (ev) => {
+  const el = ev.target;
+  if (!el || el.tagName !== 'AUDIO' || el.dataset.failed) return;
+  el.dataset.failed = '1';
+  const box = el.closest('.audio-tile');
+  if (!box || box.querySelector('.audio-fallback')) return;
+  const src = el.getAttribute('src') || '';
+  const p = document.createElement('p');
+  p.className = 'audio-fallback';
+  p.innerHTML = `이 기기에서 이 녹음을 바로 재생하지 못했어요. <a href="${esc(src)}" target="_blank" rel="noopener" download>파일로 저장해 듣기</a>`;
+  box.appendChild(p);
+}, true);
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {

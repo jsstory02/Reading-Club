@@ -2,7 +2,7 @@
 
 여러 독서모임을 한 곳에서 관리하는 웹앱입니다. 모임마다 **방**을 만들고 초대 링크를 보내면, 함께 읽은 책과 「기억에 남은 한 문장」, 소감, 사진, 목소리 녹음이 책별로 차곡차곡 쌓입니다.
 
-- 배포 주소: **https://jsstory02.github.io/reading-club/**
+- 배포 주소: **https://jsstory02.github.io/Reading-Club/**
 - 설치할 것 없음: 폰 브라우저(사파리·크롬)에서 링크만 열면 됩니다.
 - Supabase 키를 넣지 않아도 **이 기기에 저장되는 모드**로 모든 기능이 바로 동작합니다.
 - Supabase를 연결하면 같은 초대 링크로 들어온 사람과 **여러 기기에서 실시간으로** 같은 책장을 봅니다.
@@ -71,7 +71,7 @@
 이 저장소는 `main` 브랜치 루트를 그대로 Pages로 서빙합니다. `index.html`을 고치고 push하면 1~2분 뒤 반영됩니다.
 
 ```bash
-git clone https://github.com/jsstory02/reading-club.git
+git clone https://github.com/jsstory02/Reading-Club.git
 cd reading-club
 # index.html, styles.css, app.js, supabase-schema.sql, README.md
 git add -A && git commit -m "내용 수정" && git push
@@ -114,7 +114,7 @@ README.md           이 문서
 | 증상 | 해결 |
 | --- | --- |
 | 녹음 버튼을 눌러도 반응이 없음 | 브라우저가 마이크를 막고 있습니다. 주소창 옆 자물쇠 → 마이크 → 허용. iPhone은 `설정 → Safari → 마이크`도 확인하세요. HTTPS 주소에서만 동작합니다. |
-| 녹음 파일이 재생되지 않음 | iPhone은 `audio/mp4`, 안드로이드는 `audio/webm`으로 녹음됩니다. 최신 브라우저에서는 서로 재생됩니다. 아주 오래된 브라우저는 지원하지 않을 수 있어요. |
+| 녹음 파일이 재생되지 않음 | iPhone은 `audio/mp4`(AAC), 안드로이드·크롬은 `audio/webm`(Opus)으로 녹음됩니다. 서로 재생되도록 형식을 자동으로 고르지만, iOS 17.4 이전 아이폰에서는 안드로이드 녹음이 재생되지 않을 수 있어요. 그때는 카드 아래 **파일로 저장해 듣기** 링크가 나타납니다. |
 | 사진이 안 올라감 | HEIC 사진은 아이폰에서 고를 때 자동으로 JPEG로 변환됩니다. 그래도 안 되면 `설정 → 카메라 → 포맷 → 높은 호환성`. |
 | 초대 링크를 열었는데 "모임을 찾을 수 없어요" | 코드가 바뀌었거나(모임장이 새로 만들기) 링크가 잘렸습니다. 최신 링크를 다시 받으세요. |
 | "이 모임에 아직 들어오지 않았어요" | 초대 링크로 한 번 들어와야 합니다. 링크를 다시 열어 이름을 적어 주세요. |
