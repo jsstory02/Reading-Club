@@ -1154,8 +1154,12 @@ function bookCard(b) {
   const entryCount = S.entries.filter((e) => e.bookId === b.id).length;
   const mediaCount = S.media.filter((m) => m.bookId === b.id).length;
   const meta = [b.author, b.meetingDate ? fmtDate(b.meetingDate) : ''].filter(Boolean).join(' · ');
+  const marks = [];
+  if (entryCount) marks.push(`기록 ${entryCount}`);
+  if (mediaCount) marks.push(`사진·목소리 ${mediaCount}`);
   return `<button class="book-card" type="button" data-action="open-book" data-id="${esc(b.id)}">
     <span class="book-cover" style="--cover:${esc(b.coverColor)}">
+      ${marks.length ? `<span class="cover-count">${esc(marks.join(' · '))}</span>` : ''}
       ${b.coverUrl
         ? `<img src="${esc(b.coverUrl)}" alt="${esc(b.title)} 표지" loading="lazy"><span class="cover-sheen"></span>`
         : `<span class="cover-face">
@@ -1169,14 +1173,13 @@ function bookCard(b) {
     <span class="book-meta">
       <span class="session">${b.sessionNo ? `${b.sessionNo}회차` : '모임 책'}</span>
       <strong>${esc(b.title)}</strong>
-      <span class="sub">${esc(meta)}${entryCount ? ` · 기록 ${entryCount}` : ''}${mediaCount ? ` · 사진·목소리 ${mediaCount}` : ''}</span>
+      <span class="sub">${esc(meta)}</span>
     </span>
   </button>`;
 }
 
 function panelMedia() {
   const rows = S.media;
-  const tools = mediaTools('');
   if (!rows.length) {
     return `${tools}
       <div class="empty">
@@ -1186,7 +1189,12 @@ function panelMedia() {
         <button class="btn btn-ghost" type="button" data-action="room-tab" data-tab="shelf">책장 보기</button>
       </div>`;
   }
-  return `${tools}<div class="media-grid">${rows.map((m) => mediaTile(m, true)).join('')}</div>`;
+  return `<div class="section-head" style="margin-top:4px">
+      <h2 class="h2">모든 사진과 목소리</h2>
+      <span class="small muted">${rows.length}개</span>
+    </div>
+    <p class="hint" style="margin:-6px 0 14px">책을 열어 사진·녹음을 올리면 여기에 함께 모입니다.</p>
+    <div class="media-grid">${rows.map((m) => mediaTile(m, true)).join('')}</div>`;
 }
 
 function panelMembers() {
@@ -1226,7 +1234,7 @@ function viewBook() {
 
   return `
   <div class="crumbs">
-    <button type="button" data-action="open-room">${esc(S.room.emoji)} ${esc(S.room.name)}</button>
+    <button type="button" data-action="open-room" data-id="${esc(S.roomId)}">${esc(S.room.emoji)} ${esc(S.room.name)}</button>
     <span>›</span><span>${esc(b.title)}</span>
   </div>
 
@@ -1318,8 +1326,10 @@ function entryCard(e) {
       <span class="foot-dot">·</span>
       <span class="foot-time">${esc(timeAgo(e.createdAt))}</span>
       ${e.page ? `<span class="page-badge">${esc(e.page)}</span>` : ''}
-      <div class="reactions">${reactHtml}</div>
-      ${mine || (S.room && S.room.myRole === 'leader') ? `<button class="entry-del" type="button" data-action="delete-entry" data-id="${esc(e.id)}" aria-label="기록 삭제">삭제</button>` : ''}
+      <div class="entry-actions">
+        <div class="reactions">${reactHtml}</div>
+        ${mine || (S.room && S.room.myRole === 'leader') ? `<button class="entry-del" type="button" data-action="delete-entry" data-id="${esc(e.id)}" aria-label="기록 삭제">삭제</button>` : ''}
+      </div>
     </footer>
   </article>`;
 }
@@ -2124,7 +2134,7 @@ async function createSample() {
 /* ---------------- 19. 이벤트 ---------------- */
 const clickActions = {
   'go-home': () => { location.hash = '#/'; },
-  'open-room': (el) => { location.hash = `#/r/${el.dataset.id}`; },
+  'open-room': (el) => { location.hash = `#/r/${el.dataset.id || S.roomId}`; },
   'open-book': (el) => { location.hash = `#/r/${S.roomId}/book/${el.dataset.id}`; },
   'open-create': () => openCreateModal(),
   'open-join': () => { openJoinModal(); },
