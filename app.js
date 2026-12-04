@@ -1479,7 +1479,7 @@ function openSettings() {
         <button class="btn btn-primary" type="submit">${cfg.supabaseUrl ? '연결 저장' : '연결하기'}</button>
         <button class="btn btn-ghost" type="button" data-action="use-local">로컬로 되돌리기</button>
       </div>
-      <p class="form-note">연결하면 두 사람이 같은 링크로 들어왔을 때 서로의 기록이 실시간으로 보입니다. 키를 넣지 않아도 이 기기에서 모든 기능을 쓸 수 있어요. 준비 방법은 <a href="./README.md" target="_blank" rel="noopener">README</a>에 있어요.</p>
+      <p class="form-note">연결하면 두 사람이 같은 링크로 들어왔을 때 서로의 기록이 실시간으로 보입니다. 키를 넣지 않아도 이 기기에서 모든 기능을 쓸 수 있어요. 준비 방법은 <a href="https://github.com/jsstory02/Reading-Club/blob/main/README.md" target="_blank" rel="noopener">설명서(README)</a>에 있어요.</p>
     </form>
 
     <hr style="border:none;border-top:1px dashed var(--line);margin:20px 0">
