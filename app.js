@@ -1086,7 +1086,7 @@ function viewJoin() {
     <h1 class="h2" style="font-size:26px;margin:10px 0 6px">${p ? esc(p.name) + '에 초대되었어요' : '모임에 들어가기'}</h1>
     <p class="muted small" style="margin:0 0 18px">
       ${p ? `${esc(p.emoji || '📚')} 초대 코드 <b>${esc(S.joinCode)}</b>${p.hasPin ? ' · PIN이 필요한 모임이에요' : ''}`
-          : `초대 코드 <b>${esc(S.joinCode)}</b> — 모임을 찾지 못했어요. 코드를 다시 확인해 주세요.`}
+          : `초대 코드 <b>${esc(S.joinCode)}</b> — 이 기기에서는 아직 모임을 찾지 못했어요.<br>코드를 다시 확인하거나, 모임장이 Supabase를 연결하기 전(이 기기에만 저장 모드)이라면 모임을 만든 기기에서만 열립니다.`}
     </p>
     <form data-form="join" data-code="${esc(S.joinCode)}">
       <div class="field">
