@@ -1064,8 +1064,28 @@ function viewLanding() {
          ${S.mode === 'local' ? `<button class="btn btn-quiet btn-sm" type="button" data-action="create-sample" style="margin-top:8px">예시 모임으로 둘러보기</button>` : ''}
        </div>`}
 
+  ${localLeftoverNotice()}
   <p class="note">${modeNote()}</p>
   `;
+}
+
+/** 클라우드 모드인데 이 기기에 예전(로컬) 모임이 남아 있으면 알려 줍니다. */
+function localLeftoverNotice() {
+  if (S.mode !== 'cloud') return '';
+  let count = 0;
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      count = d && Array.isArray(d.rooms) ? d.rooms.length : 0;
+    }
+  } catch (e) { return ''; }
+  if (!count) return '';
+  return `<div class="banner" style="margin-top:18px">
+    <span>🗂️</span>
+    <span>이 기기에만 저장돼 있던 모임이 <b>${count}개</b> 남아 있어요. 지금은 여러 기기에서 함께 쓰는 모드라 여기 보이지 않습니다.
+    <button class="btn btn-sm btn-quiet" type="button" data-action="switch-local" style="padding:2px 6px;text-decoration:underline">그 모임들 보기</button></span>
+  </div>`;
 }
 
 function roomCard(r) {
@@ -2210,6 +2230,7 @@ const clickActions = {
     }
     copyText(link, '초대 링크를 복사했어요. 붙여넣기 해 주세요.');
   },
+  'switch-local': () => { saveConfig({ supabaseUrl: '', supabaseAnonKey: '', localOnly: true }); location.reload(); },
   'use-local': () => {
     saveConfig({ supabaseUrl: '', supabaseAnonKey: '', localOnly: true });
     toast('로컬 모드로 되돌립니다...');
