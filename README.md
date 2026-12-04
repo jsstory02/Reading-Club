@@ -2,7 +2,7 @@
 
 여러 독서모임을 한 곳에서 관리하는 웹앱입니다. 모임마다 **방**을 만들고 초대 링크를 보내면, 함께 읽은 책과 「기억에 남은 한 문장」, 소감, 사진, 목소리 녹음이 책별로 차곡차곡 쌓입니다.
 
-- 배포 주소: **https://jsstory02.github.io/Reading-Club/**
+- 배포 주소: **https://bookclub-note.vercel.app** (Vercel 무료 Hobby, 프로젝트 `bookclub`)
 - 설치할 것 없음: 폰 브라우저(사파리·크롬)에서 링크만 열면 됩니다.
 - 이 배포본에는 Supabase 프로젝트가 **기본 연결**되어 있어, 링크를 연 사람은 누구나 같은 모임을 함께 봅니다. (실시간 동기화)
 - Supabase에 연결하지 않아도(설정 → 로컬로 되돌리기) **이 기기에만 저장되는 모드**로 모든 기능이 동작합니다.
@@ -67,18 +67,20 @@
 
 ---
 
-## 3. GitHub Pages 배포 · 수정
+## 3. Vercel 배포 · 수정
 
-이 저장소는 `main` 브랜치 루트를 그대로 Pages로 서빙합니다. `index.html`을 고치고 push하면 1~2분 뒤 반영됩니다.
+공식 주소는 Vercel **https://bookclub-note.vercel.app** 입니다. 저장소 `main` 브랜치를 Vercel 프로젝트 `bookclub`이 그대로 서빙합니다(빌드 명령 없음, 루트 폴더 배포). `index.html`·`app.js`를 고치고 push하면 1~2분 뒤 자동으로 다시 배포됩니다.
+
+연결된 Supabase 프로젝트: `reading-club` — ref `pchngvhkhegkixvaeggs`, 리전 `ap-northeast-2 (Seoul)`, Anonymous sign-ins 켜짐. `supabase-schema.sql`은 이미 실행되어 있습니다.
 
 ```bash
 git clone https://github.com/jsstory02/Reading-Club.git
-cd reading-club
+cd Reading-Club
 # index.html, styles.css, app.js, supabase-schema.sql, README.md
 git add -A && git commit -m "내용 수정" && git push
 ```
 
-다른 호스팅(Cloudflare Pages, Netlify, Vercel)에 올려도 됩니다. **빌드 명령 없이 이 폴더를 그대로 배포**하면 되고, 별도 서버·DB 없이 동작합니다.
+같은 파일을 GitHub Pages(`https://jsstory02.github.io/Reading-Club/`)로도 볼 수 있고, 다른 호스팅(Cloudflare Pages, Netlify)에 올려도 됩니다. **빌드 명령 없이 이 폴더를 그대로 배포**하면 되고, 별도 서버가 필요 없습니다.
 
 > 마이크 녹음은 HTTPS에서만 동작합니다. GitHub Pages 주소는 HTTPS라 바로 됩니다. (`localhost`도 허용)
 
