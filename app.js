@@ -211,16 +211,29 @@ function dataURLToBlob(dataUrl) {
 class LocalStore {
   constructor() {
     this.mode = 'local';
-    this.db = null;
+    this._db = null;
+    this._raw = null;
     this.uid = '';
     this._urls = new Map();
   }
   get userId() { return this.uid; }
 
+  /** 다른 탭이 먼저 저장했으면 그 내용을 다시 읽어 옵니다. */
+  _sync() {
+    let raw = '';
+    try { raw = localStorage.getItem(DB_KEY) || ''; } catch (e) { return; }
+    if (raw === this._raw) return;
+    this._raw = raw;
+    this._db = this._read();
+  }
+  get db() { this._sync(); return this._db; }
+  set db(v) { this._db = v; }
+
   async init() {
     this.uid = localStorage.getItem(UID_KEY) || '';
     if (!this.uid) { this.uid = 'u_' + uuid(); localStorage.setItem(UID_KEY, this.uid); }
-    this.db = this._read();
+    this._raw = localStorage.getItem(DB_KEY) || '';
+    this._db = this._read();
   }
   _read() {
     const empty = { rooms: [], members: [], books: [], entries: [], reactions: [], media: [] };
@@ -244,7 +257,9 @@ class LocalStore {
   }
   _save() {
     try {
-      localStorage.setItem(DB_KEY, JSON.stringify(this.db));
+      const raw = JSON.stringify(this._db);
+      localStorage.setItem(DB_KEY, raw);
+      this._raw = raw;
     } catch (e) {
       throw new Error('이 기기의 저장 공간이 가득 찼어요. 큰 사진을 지우거나 내보낸 뒤 다시 시도해 주세요.');
     }
@@ -549,7 +564,8 @@ class LocalStore {
     for (const m of this.db.media) await this._dropBlob(m);
     localStorage.removeItem(DB_KEY);
     localStorage.removeItem(MYROOMS_KEY);
-    this.db = { rooms: [], members: [], books: [], entries: [], reactions: [], media: [] };
+    this._db = { rooms: [], members: [], books: [], entries: [], reactions: [], media: [] };
+    this._raw = '';
   }
 
   subscribe() { /* 로컬 모드는 storage 이벤트로 처리 */ }
@@ -2306,7 +2322,10 @@ document.addEventListener('keydown', (ev) => {
 /* 다른 탭에서 기록이 바뀌면 새로 고침 (로컬 모드) */
 window.addEventListener('storage', (ev) => {
   if (S.mode !== 'local') return;
-  if (ev.key === DB_KEY) scheduleRefresh();
+  if (ev.key === DB_KEY) {
+    if (S.view === 'home') loadHome().then(render).catch(() => {});
+    else scheduleRefresh();
+  }
   if (ev.key === MYROOMS_KEY && S.view === 'home') loadHome().then(render).catch(() => {});
 });
 
