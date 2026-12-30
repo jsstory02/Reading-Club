@@ -415,6 +415,43 @@
       this._save();
       return { ok: true, name: t.name };
     }
+    /* ---- 학생 탈퇴 · 선생님 학생 삭제 (하드 삭제: 프로필과 연관 기록을 모두 지워요) ---- */
+    _deleteStudentData(id) {
+      const p = this._profileOf(id);
+      if (!p) return null;
+      const entryIds = this.data.entries.filter(function (e) { return e.userId === id; }).map(function (e) { return e.id; });
+      const hasEntry = function (entryId) { return entryIds.indexOf(entryId) !== -1; };
+      const nEntries = entryIds.length;
+      const nComments = this.data.comments.filter(function (c) { return c.userId === id || hasEntry(c.entryId); }).length;
+      const nReactions = this.data.reactions.filter(function (r) { return r.userId === id || hasEntry(r.entryId); }).length;
+      this.data.profiles = this.data.profiles.filter(function (x) { return x.userId !== id; });
+      this.data.entries = this.data.entries.filter(function (e) { return e.userId !== id; });
+      // 내가 쓴 댓글·공감 + 내 인증 글에 달린 친구들의 댓글·공감까지 함께
+      this.data.comments = this.data.comments.filter(function (c) { return c.userId !== id && !hasEntry(c.entryId); });
+      this.data.reactions = this.data.reactions.filter(function (r) { return r.userId !== id && !hasEntry(r.entryId); });
+      this.data.pointLogs = this.data.pointLogs.filter(function (l) { return l.userId !== id; });
+      this.data.claims = this.data.claims.filter(function (c) { return c.userId !== id; });
+      if (this.data.currentUserId === id) this.data.currentUserId = null;
+      this._save();
+      return { deleted: true, userId: id, nickname: p.nickname, entries: nEntries, comments: nComments, reactions: nReactions };
+    }
+    async deleteSelf() {
+      const me = this._me();
+      if (!me) throw new Error('먼저 내 프로필을 만들어 주세요.');
+      return this._deleteStudentData(me.userId);
+    }
+    async deleteStudent(id) {
+      const r = this._deleteStudentData(id);
+      if (!r) throw new Error('학생을 찾을 수 없어요. 이미 삭제된 학생일 수 있어요.');
+      return r;
+    }
+    async teacherDeleteStudent(name, code, studentId) {
+      const t = await this._requireTeacher(name, code);
+      const p = this._profileOf(studentId);
+      if (!p) throw new Error('학생을 찾을 수 없어요. 이미 삭제된 학생일 수 있어요.');
+      if (!this._canManage(t, p)) throw new Error('담당 학생만 삭제할 수 있어요.');
+      return this._deleteStudentData(studentId);
+    }
     /* ---- 로컬 전용: 여러 친구 체험 ---- */
     loadDemo(state) { this.data = state; this._save(); return this; }
     async localListProfiles() { return this.data.profiles.map(function (p) { return { userId: p.userId, nickname: p.nickname, animal: p.animal }; }); }
@@ -476,6 +513,13 @@
       await this._anon();
       this.uid = this.session.user.id;
       return true;
+    }
+    /* 학생 본인 탈퇴: 서버에서 내 프로필(인증·댓글·공감·포인트·아이템·미션 수령 기록)을 지우고,
+       이 기기의 익명 세션을 폐기한 뒤 새 익명 세션을 받아 프로필 연결을 끊어요. */
+    async deleteSelf() {
+      const r = await this.rpc('rc_student_delete_self', {});
+      await this.logout(); // rc_sb_session_v2 폐기 → 새 익명 세션 발급 → 프로필 해제
+      return r || { deleted: true };
     }
     async _refresh() { const s = await this._authFetch('/auth/v1/token?grant_type=refresh_token', { refresh_token: this.session.refresh_token }, 6000); this._setSession(s); }
 
@@ -579,6 +623,7 @@
     async teacherRewardClaim(name, code, rewardId, userId, claimed) { return this.rpc('rc_teacher_reward_claim', { p_name: name, p_code: code, p_reward_id: rewardId, p_user_id: userId, p_claimed: !!claimed }); }
     async teacherAdd(name, code, newName, newCode, isAdmin) { return this.rpc('rc_teacher_add', { p_name: name, p_code: code, p_new_name: newName, p_new_code: newCode, p_is_admin: !!isAdmin }); }
     async teacherChangeCode(name, code, newCode) { return this.rpc('rc_teacher_change_code', { p_name: name, p_code: code, p_new_code: newCode }); }
+    async teacherDeleteStudent(name, code, studentId) { return this.rpc('rc_teacher_delete_student', { p_name: name, p_code: code, p_student_id: studentId }); }
   }
 
   window.RC_STORE = {

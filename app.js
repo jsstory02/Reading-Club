@@ -679,7 +679,7 @@
       '<div class="pc-info"><div class="pc-name">' + esc(me.nickname) + ' ' + levelChip(me.level) + '</div>' +
       '<div class="pc-sub">' + (me.teacherName ? teacherChip(me.teacherName) : '<span class="muted">담당 선생님 없음</span>') + '</div>' +
       '<div class="pc-pts"><strong>' + num(me.points) + 'P</strong> <span class="muted">남은 포인트</span><br><span class="muted">누적 ' + num(me.earnedPoints) + 'P</span></div></div>' +
-      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button><button type="button" class="btn btn-small btn-ghost danger pc-logout" data-action="logout">로그아웃</button></div></div>';
+      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button><button type="button" class="btn btn-small btn-ghost danger pc-logout" data-action="logout">로그아웃</button><button type="button" class="link-btn danger pc-withdraw" data-action="withdraw-open" aria-label="계정 탈퇴하기">탈퇴하기</button></div></div>';
     html += rewardsHtml();
     html += '<div class="stat-row"><div class="stat"><strong>' + ok.length + '</strong><span>읽은 책</span></div><div class="stat"><strong>' + cmtCount + '</strong><span>받은 댓글</span></div><div class="stat"><strong>' + tcmtCount + '</strong><span>선생님 코멘트</span></div></div>';
     html += '<div class="sec-head"><h2 class="sec-title">내 책장</h2><span class="sec-count">' + list.length + '권</span></div>';
@@ -797,7 +797,8 @@
     } else if (t.tab === 'students') {
       html += '<div class="card t-students">' + (d.students.length ? d.students.map(function (s) {
         return '<div class="t-student"><div class="ts-av">' + avatar(s.animal, s.equipped, 44) + '</div><div class="ts-info"><div class="ts-name">' + esc(s.nickname) + ' ' + levelChip(s.level) + '</div><div class="ts-meta">' + (s.teacherName ? esc(s.teacherName) + ' 쌤 반' : '<span class="muted">담당 선생님 없음</span>') + ' · 최근 인증 ' + (s.lastEntryAt ? fmtDate(s.lastEntryAt) : '없음') + '</div></div>' +
-          '<div class="ts-nums"><strong>' + s.books + '권</strong><span>' + num(s.earnedPoints) + 'P 누적</span><span>' + num(s.points) + 'P 남음</span></div></div>';
+          '<div class="ts-right"><div class="ts-nums"><strong>' + s.books + '권</strong><span>' + num(s.earnedPoints) + 'P 누적</span><span>' + num(s.points) + 'P 남음</span></div>' +
+          '<button type="button" class="btn btn-small btn-ghost danger ts-del" data-action="teacher-student-delete-open" data-id="' + esc(s.userId) + '" aria-label="' + esc(s.nickname) + ' 학생 삭제">삭제</button></div></div>';
       }).join('') : '<p class="hint">아직 학생이 없어요.</p>') + '</div>';
     } else if (t.tab === 'rewards') {
       html += '<p class="t-guide">🎁 담당 학생에게만 보이는 독서 보상 미션을 만들어 보세요. 목표를 달성한 학생이 자동으로 목록에 뜨고, <strong>지급 완료</strong>를 체크하면 학생 화면에 <strong>✅ 수령 완료</strong>로 바뀌어요.</p>';
@@ -878,6 +879,19 @@
           (m.extraProfiles && m.extraProfiles.length > 1 ? '<select id="pe-switch" class="f-input f-select">' + m.extraProfiles.map(function (x) { return '<option value="' + esc(x.userId) + '"' + (x.userId === p.userId ? ' selected' : '') + '>' + esc(x.nickname) + '</option>'; }).join('') + '</select>' : '') +
           '<button type="button" class="btn btn-small btn-ghost" data-action="local-add-friend">＋ 새 친구로 시작</button></div>' : '') +
         '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">취소</button><button type="button" class="btn btn-primary" data-action="pe-save">저장</button></div>';
+    } else if (m.type === 'withdraw') {
+      const p = S.profile || {};
+      const itemCount = Array.isArray(p.owned) ? p.owned.length : 0;
+      inner = '<div class="modal-emoji">🥺</div><h3 class="modal-title">정말 탈퇴할까요?</h3>' +
+        '<p class="modal-sub">“<strong>' + esc(p.nickname) + '</strong>” 프로필과 함께 내가 쓴 <strong>독서 인증 · 댓글 · 공감</strong>, 모은 <strong>포인트</strong>와 <strong>꾸미기 아이템(' + itemCount + '개)</strong>, 선생님 미션 수령 기록까지 모두 지워져요.<br>내 인증 글에 친구들이 남긴 댓글·공감도 함께 지워지고, <strong>되돌릴 수 없어요.</strong></p>' +
+        (S.mode === 'local'
+          ? '<p class="modal-note">이 기기에 만든 다른 친구들은 그대로 남아 있어요.</p>'
+          : '<p class="modal-note">탈퇴하면 이 기기에서는 새 친구로 다시 시작해요. 같은 프로필로 되돌릴 수 없어요.</p>') +
+        '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">취소</button><button type="button" class="btn btn-danger" data-action="withdraw-confirm"' + (S.busy ? ' disabled' : '') + '>탈퇴하기</button></div>';
+    } else if (m.type === 'student-delete') {
+      inner = '<div class="modal-emoji">🗑️</div><h3 class="modal-title">“' + esc(m.nickname) + '” 학생을<br>정말 삭제할까요?</h3>' +
+        '<p class="modal-sub">이 학생이 쓴 <strong>독서 인증 ' + m.entries + '개</strong>(반려된 글 포함)와 <strong>댓글 · 공감 · 포인트 · 꾸미기 아이템 · 미션 수령 기록</strong>이 모두 지워져요.<br>이 학생의 인증 글에 친구들이 남긴 댓글·공감도 함께 지워지고, <strong>되돌릴 수 없어요.</strong></p>' +
+        '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">취소</button><button type="button" class="btn btn-danger" data-action="teacher-student-delete-confirm"' + (S.busy ? ' disabled' : '') + '>학생 삭제</button></div>';
     } else if (m.type === 'info') {
       inner = '<h3 class="modal-title">이 기기 저장 모드</h3>' +
         '<p class="modal-sub">지금은 서버에 연결하지 못해서 기록이 <strong>이 기기(브라우저)에만</strong> 저장되고 있어요.<br>다른 친구·선생님과 순위·댓글·미션을 함께 보려면 서버 연결이 필요해요.</p>' +
@@ -1034,6 +1048,8 @@
 
     /* 내 책장 · 프로필 */
     'logout': function () { logoutProfile(); },
+    'withdraw-open': function () { S.modal = { type: 'withdraw' }; render(true); },
+    'withdraw-confirm': function () { withdrawProfile(); },
     'open-profile-edit': function () {
       S.modal = { type: 'profile', level: S.profile.level, animal: S.profile.animal, extraProfiles: null };
       if (S.mode === 'local') S.store.localListProfiles().then(function (ps) { if (S.modal && S.modal.type === 'profile') { S.modal.extraProfiles = ps; render(true); } });
@@ -1077,6 +1093,28 @@
       if (S.profile) nav('feed'); else render();
     },
     'teacher-tab': function (el) { const t = teacherState(); t.tab = el.dataset.v; t.rewardForm = null; render(true); },
+    'teacher-student-delete-open': function (el) {
+      const t = teacherState(); const d = t.dash; if (!d) return;
+      const s = (d.students || []).find(function (x) { return x.userId === el.dataset.id; }); if (!s) return;
+      const entryCount = (d.entries || []).filter(function (e) { return e.userId === s.userId; }).length;
+      S.modal = { type: 'student-delete', studentId: s.userId, nickname: s.nickname, entries: entryCount };
+      render(true);
+    },
+    'teacher-student-delete-confirm': function () {
+      const t = teacherState(); const m = S.modal; if (!m || !m.studentId) return;
+      const sid = m.studentId; const name = m.nickname || '';
+      withBusy(async function () {
+        try {
+          await S.store.teacherDeleteStudent(t.name, t.code, sid);
+          // 지금 이 기기에 그 학생 프로필로 들어와 있으면 함께 비워요.
+          if (S.profile && S.profile.userId === sid) { S.profile = null; S.myEntries = null; S.myRewards = null; S.feed = null; S.seen = {}; }
+          toast('“' + name + '” 학생을 삭제했어요.');
+        } catch (e) { toast(friendly(e)); }
+        S.modal = null;
+        try { await ensureTeacherDash(); } catch (e2) { /* */ }
+        render(true);
+      });
+    },
     'teacher-filter': function (el) { const t = teacherState(); t.filter = el.dataset.v; render(true); },
     'teacher-comment-save': function (el) {
       const t = teacherState(); const id = el.dataset.entry;
@@ -1323,6 +1361,22 @@
       S.modal = null; S.wf = newWf();
       S.onb = { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
       toast('로그아웃했어요.');
+      if (location.hash === '#/feed') { await onRoute(); } else { location.hash = '#/feed'; }
+    });
+  }
+
+  /* 학생 본인 탈퇴: 프로필·인증·댓글·공감·포인트·아이템을 지우고 첫 화면으로 */
+  async function withdrawProfile() {
+    if (!S.profile) return;
+    withBusy(async function () {
+      await S.store.deleteSelf();
+      S.profile = null; S.myEntries = null; S.myRewards = null; S.feed = null;
+      S.rank = { period: 'all', metric: 'books', rows: null, loadingKey: '' };
+      S.ui = { expandedReviews: {}, expandedComments: {}, commentDrafts: {} };
+      S.modal = null; S.wf = newWf(); S.seen = {};
+      S.onb = { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
+      const mr = $('#modal-root'); if (mr) mr.innerHTML = '';
+      toast('탈퇴했어요. 그동안 책갈피와 함께해 줘서 고마워요 🌱');
       if (location.hash === '#/feed') { await onRoute(); } else { location.hash = '#/feed'; }
     });
   }
