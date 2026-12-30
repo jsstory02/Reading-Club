@@ -101,19 +101,29 @@
       '<div class="topbar-actions">' + right + '</div>';
   }
 
+  function teacherSessionOn() { const t = S.teacher; return !!(t && t.name && t.code); }
   function renderNav() {
     const el = $('#nav'); if (!el) return;
     const r = S.view;
-    if (!S.profile && r !== 'teacher') { el.innerHTML = ''; el.style.display = 'none'; return; }
+    if (!S.profile) {
+      // 프로필이 없을 때는 선생님으로 입장한 #/teacher 화면에서만 선생님 탭 하나를 보여요.
+      if (!(r === 'teacher' && teacherSessionOn())) { el.innerHTML = ''; el.style.display = 'none'; return; }
+      el.style.display = '';
+      el.innerHTML = TABS.filter(function (t) { return t.id === 'teacher'; }).map(function (t) { return navBtnHtml(t, 'teacher'); }).join('');
+      return;
+    }
     el.style.display = '';
     const active = navFor(r);
-    el.innerHTML = TABS.map(function (t) {
-      const on = t.id === active;
-      const mid = t.id === 'write';
-      return '<button type="button" class="nav-btn' + (on ? ' on' : '') + (mid ? ' mid' : '') + '" data-action="nav" data-route="' + t.id + '"' + (on ? ' aria-current="page"' : '') + '>' +
-        '<span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t.icon + '</svg></span>' +
-        '<span class="nav-tx">' + t.label + '</span>' + (t.id === 'shelf' && S.newCount > 0 ? '<span class="nav-dot">' + S.newCount + '</span>' : '') + '</button>';
-    }).join('');
+    // 학생 화면에는 선생님 탭을 숨기고(피드·인증하기·명예의전당·내 책장 4개), 선생님으로 로그인한 상태에서만 보여요.
+    const tabs = TABS.filter(function (t) { return t.id !== 'teacher' || teacherSessionOn(); });
+    el.innerHTML = tabs.map(function (t) { return navBtnHtml(t, active); }).join('');
+  }
+  function navBtnHtml(t, active) {
+    const on = t.id === active;
+    const mid = t.id === 'write';
+    return '<button type="button" class="nav-btn' + (on ? ' on' : '') + (mid ? ' mid' : '') + '" data-action="nav" data-route="' + t.id + '"' + (on ? ' aria-current="page"' : '') + '>' +
+      '<span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t.icon + '</svg></span>' +
+      '<span class="nav-tx">' + t.label + '</span>' + (t.id === 'shelf' && S.newCount > 0 ? '<span class="nav-dot">' + S.newCount + '</span>' : '') + '</button>';
   }
 
   /* ==========================================================
@@ -212,9 +222,14 @@
   function renderOnboard() {
     const o = S.onb;
     const app = $('#app');
+    const localProfiles = (S.mode === 'local' && S.store && S.store.data && Array.isArray(S.store.data.profiles)) ? S.store.data.profiles : [];
+    const picker = localProfiles.length ? '<div class="card onb-pick"><div class="onb-pick-title">이 기기에 만든 친구</div><div class="onb-pick-list">' + localProfiles.map(function (p) {
+      return '<button type="button" class="onb-pick-btn" data-action="onb-pick" data-id="' + esc(p.userId) + '">' + avatar(p.animal, p.equipped || {}, 34) + '<span>' + esc(p.nickname) + '</span><em>' + num(p.points) + 'P</em></button>';
+    }).join('') + '</div><p class="onb-pick-hint">누르면 그 친구로 바로 들어가요.</p></div>' : '';
     app.innerHTML = '<section class="onboard">' +
       '<div class="onb-hero"><div class="onb-av">' + CH.avatarSvg(o.animal, { bg: 'bg_butter' }) + '</div>' +
       '<h1>책갈피</h1><p>읽은 책을 기록하고<br>동물 친구를 꾸며 보세요!</p></div>' +
+      picker +
       '<div class="card onb-card">' +
       '<label class="f-label" for="onb-nick">내 이름 (별명)</label><input id="onb-nick" class="f-input" maxlength="10" placeholder="예: 서우" value="' + esc(o.nickname) + '" autocomplete="off">' +
       '<label class="f-label">학교</label><div class="seg seg2" role="group"><button type="button" class="seg-btn' + (o.level === 'elementary' ? ' on' : '') + '" data-action="onb-level" data-v="elementary">초등학교</button><button type="button" class="seg-btn' + (o.level === 'middle' ? ' on' : '') + '" data-action="onb-level" data-v="middle">중학교</button></div>' +
@@ -227,6 +242,7 @@
       (o.err ? '<p class="form-err">' + esc(o.err) + '</p>' : '') +
       '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="onb-submit"' + (o.busy ? ' disabled' : '') + '>' + (o.busy ? '만드는 중…' : '책갈피 시작하기') + '</button>' +
       '<p class="onb-foot">포인트를 모아 모자 · 안경 · 소품 · 배경으로 꾸밀 수 있어요.</p>' +
+      '<button type="button" class="onb-teacher-link" data-action="nav" data-route="teacher">선생님으로 들어가기 →</button>' +
       '</div></section>';
     renderTopbar(); renderNav();
   }
@@ -524,7 +540,7 @@
 
     let html = '<div class="rec-head card">' +
       '<div class="rec-head-top"><h2 class="sec-title">📚 추천도서</h2><span class="rec-count">' + list.length + '권 · 읽음 ' + readCnt + '</span></div>' +
-      '<p class="rec-src">' + esc(coll.source) + '</p>' +
+      (coll.id !== 'goyeose' ? '<p class="rec-src">출처 : 라온북다움</p>' : '') +
       '<div class="seg seg3 rec-coll">' + d.collections.map(function (c) { return '<button type="button" class="seg-btn' + (c.id === r.coll ? ' on' : '') + '" data-action="rec-coll" data-v="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
       '<div class="rec-groups">' + ['<button type="button" class="chip-btn' + (r.group === 'all' ? ' on' : '') + '" data-action="rec-group" data-v="all">전체</button>'].concat(groups.map(function (g) {
         return '<button type="button" class="chip-btn' + (r.group === g.id ? ' on' : '') + '" data-action="rec-group" data-v="' + g.id + '">' + esc(g.label) + '</button>';
@@ -541,8 +557,11 @@
       const note = ls.map(function (l) { return l.note || ''; }).filter(Boolean)[0] || '';
       const fw = b.fw || '';
       const expanded = r.expanded === b.id;
+      const cover = b.cv || '';
       return '<article class="rec-card card' + (isRead ? ' is-read' : '') + '" data-book="' + b.id + '">' +
-        '<div class="rec-top"><div class="rec-tile" style="background:' + colorForTitle(b.t) + '"><span>📖</span></div><div class="rec-info">' +
+        '<div class="rec-top"><div class="rec-tile' + (cover ? ' has-cover' : '') + '" style="background:' + colorForTitle(b.t) + '">' +
+        (cover ? '<img class="rec-cover" src="' + esc(cover) + '" alt="' + esc(b.t) + ' 표지" loading="lazy" decoding="async" onerror="this.onerror=null;this.parentNode.classList.remove(\'has-cover\');this.remove();">' : '') +
+        '<span>📖</span></div><div class="rec-info">' +
         '<div class="rec-title-row"><h3>' + esc(b.t) + '</h3>' + (isRead ? '<span class="read-badge">✅ 읽었어요</span>' : '') + '</div>' +
         '<div class="rec-meta">' + esc([b.a, b.p].filter(Boolean).join(' · ') + (b.pg ? ((b.a || b.p) ? ' · ' : '') + b.pg + '쪽' : '') + (b.yr ? ' · ' + b.yr : '')) + '</div>' +
         '<div class="rec-badges">' + badges.map(function (x) { return '<span class="chip chip-mini">' + esc(x) + '</span>'; }).join('') + (subNote ? '<span class="chip chip-mini sub">' + esc(subNote) + '</span>' : '') + '</div>' +
@@ -553,7 +572,6 @@
         '</article>';
     }).join('') + '</div>';
     if (list.length > shown.length) html += '<button type="button" class="btn btn-ghost btn-block" data-action="rec-more">더 보기 (' + (list.length - shown.length) + '권 더)</button>';
-    html += '<p class="rec-footnote">출처: ' + esc(coll.source) + '</p>';
     return html;
   }
 
@@ -661,7 +679,7 @@
       '<div class="pc-info"><div class="pc-name">' + esc(me.nickname) + ' ' + levelChip(me.level) + '</div>' +
       '<div class="pc-sub">' + (me.teacherName ? teacherChip(me.teacherName) : '<span class="muted">담당 선생님 없음</span>') + '</div>' +
       '<div class="pc-pts"><strong>' + num(me.points) + 'P</strong> <span class="muted">남은 포인트</span><br><span class="muted">누적 ' + num(me.earnedPoints) + 'P</span></div></div>' +
-      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button></div></div>';
+      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button><button type="button" class="btn btn-small btn-ghost danger pc-logout" data-action="logout">로그아웃</button></div></div>';
     html += rewardsHtml();
     html += '<div class="stat-row"><div class="stat"><strong>' + ok.length + '</strong><span>읽은 책</span></div><div class="stat"><strong>' + cmtCount + '</strong><span>받은 댓글</span></div><div class="stat"><strong>' + tcmtCount + '</strong><span>선생님 코멘트</span></div></div>';
     html += '<div class="sec-head"><h2 class="sec-title">내 책장</h2><span class="sec-count">' + list.length + '권</span></div>';
@@ -725,7 +743,8 @@
       '<label class="f-label" for="t-code">선생님 코드 (숫자 6자리)</label><input id="t-code" class="f-input f-code" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">' +
       (t.msg ? '<p class="form-err soft">' + esc(t.msg) + '</p>' : '') +
       '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="teacher-login"' + (t.busy ? ' disabled' : '') + '>' + (t.busy ? '확인하는 중…' : '입장하기') + '</button>' +
-      '<p class="hint">코드는 관리자 선생님(이지영 쌤)에게 받아요. 코드를 5번 틀리면 10분 동안 잠겨요.<br>학생은 이름·학교·담당 선생님을 고르고, 선생님은 이 코드로만 들어올 수 있어요.</p></div></section>';
+      '<p class="hint">코드는 관리자 선생님(이지영 쌤)에게 받아요. 코드를 5번 틀리면 10분 동안 잠겨요.<br>학생은 이름·학교·담당 선생님을 고르고, 선생님은 이 코드로만 들어올 수 있어요.</p>' +
+      '<div class="teacher-back-row"><button type="button" class="link-btn" data-action="nav" data-route="feed">' + (S.profile ? '← 학생 화면으로 돌아가기' : '← 처음 화면으로') + '</button></div></div></section>';
   }
 
   function teacherEntryCard(e) {
@@ -947,6 +966,7 @@
     'retry-cloud': function () { localStorage.removeItem('rc_force_local'); location.href = location.pathname + '#/feed'; location.reload(); },
 
     /* 온보딩 */
+    'onb-pick': function (el) { switchLocalProfile(el.dataset.id); },
     'onb-level': function (el) { S.onb.level = el.dataset.v; renderOnboard(); },
     'onb-animal': function (el) { S.onb.animal = el.dataset.id; renderOnboard(); },
     'onb-submit': function () { submitOnboard(); },
@@ -999,10 +1019,10 @@
     'rec-write': function (el) {
       const d = recData(); const b = d.books.find(function (x) { return x.id === el.dataset.id; }); if (!b) return;
       S.wf = newWf();
-      S.wf.book = { title: b.t, author: b.a || '', coverUrl: '', coverColor: colorForTitle(b.t), autoCover: true };
+      S.wf.book = { title: b.t, author: b.a || '', coverUrl: b.cv || '', coverColor: colorForTitle(b.t), autoCover: !b.cv };
       S.writeTab = 'write';
       nav('write');
-      autoFetchCover(b.t);
+      if (!b.cv) autoFetchCover(b.t);
     },
 
     /* 명예의 전당 */
@@ -1013,6 +1033,7 @@
     'hall-metric': function (el) { S.rank.metric = el.dataset.v; S.rank.loadingKey = ''; loadBoard().then(function () { render(true); }).catch(function (e) { toast(friendly(e)); }); },
 
     /* 내 책장 · 프로필 */
+    'logout': function () { logoutProfile(); },
     'open-profile-edit': function () {
       S.modal = { type: 'profile', level: S.profile.level, animal: S.profile.animal, extraProfiles: null };
       if (S.mode === 'local') S.store.localListProfiles().then(function (ps) { if (S.modal && S.modal.type === 'profile') { S.modal.extraProfiles = ps; render(true); } });
@@ -1050,7 +1071,11 @@
 
     /* 선생님 */
     'teacher-login': function () { teacherLogin(); },
-    'teacher-logout': function () { S.teacher = { name: '', code: '', isAdmin: false, tab: 'entries', dash: null, filter: 'all', commentDrafts: {}, rejectOpen: null, rejectReason: '', rewardForm: null, adminErr: '', busy: false, msg: '' }; sessionStorage.removeItem('rc_teacher_v2'); render(); },
+    'teacher-logout': function () {
+      S.teacher = { name: '', code: '', isAdmin: false, tab: 'entries', dash: null, filter: 'all', commentDrafts: {}, rejectOpen: null, rejectReason: '', rewardForm: null, adminErr: '', busy: false, msg: '' };
+      sessionStorage.removeItem('rc_teacher_v2');
+      if (S.profile) nav('feed'); else render();
+    },
     'teacher-tab': function (el) { const t = teacherState(); t.tab = el.dataset.v; t.rewardForm = null; render(true); },
     'teacher-filter': function (el) { const t = teacherState(); t.filter = el.dataset.v; render(true); },
     'teacher-comment-save': function (el) {
@@ -1283,6 +1308,24 @@
     ev.preventDefault();
     try { const r = fn(el, ev); if (r && r.catch) r.catch(function (e) { toast(friendly(e)); }); } catch (e) { toast(friendly(e)); }
   });
+
+  async function logoutProfile() {
+    if (!S.profile) return;
+    const msg = S.mode === 'cloud'
+      ? '로그아웃하면 이 기기에서 프로필 연결이 끊어져요.\n기록은 서버에 남지만, 같은 프로필로는 이 기기에서 다시 들어올 수 없어요.\n새 친구가 이 기기를 쓸 때만 로그아웃해 주세요.'
+      : '로그아웃하면 이 기기에서 프로필 선택 화면으로 돌아가요.\n기록은 사라지지 않아요.';
+    if (!window.confirm(msg)) return;
+    withBusy(async function () {
+      await S.store.logout();
+      S.profile = null; S.myEntries = null; S.myRewards = null; S.feed = null;
+      S.rank = { period: 'all', metric: 'books', rows: null, loadingKey: '' };
+      S.ui = { expandedReviews: {}, expandedComments: {}, commentDrafts: {} };
+      S.modal = null; S.wf = newWf();
+      S.onb = { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
+      toast('로그아웃했어요.');
+      if (location.hash === '#/feed') { await onRoute(); } else { location.hash = '#/feed'; }
+    });
+  }
 
   async function switchLocalProfile(userId) {
     if (S.mode !== 'local' || !userId) return;

@@ -142,7 +142,7 @@ on conflict (id) do update set slot = excluded.slot, name = excluded.name, price
 
 -- 관리자 이지영 선생님 (기본 코드의 sha256 해시. 원문은 저장소에 없습니다.)
 insert into public.rc_teachers (name, code_hash, is_admin)
-values ('이지영', 'sha256$807eb2c448c3$8d61a5bf24a7447272438a2a2fca9a09239cd232367a916c208c302bfee9585c', true)
+values ('이지영', 'sha256$807eb2c448c3$05b750ea80cc779e0027cf2cb928fdf5f570a7b8bf484b35234f8387a233cee5', true)
 on conflict (name) do nothing;
 
 -- -------------------------------------------------------------

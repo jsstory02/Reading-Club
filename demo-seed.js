@@ -15,7 +15,7 @@
     const state = {
       v: 2, profiles: [], entries: [], comments: [], reactions: [], pointLogs: [],
       teachers: [
-        { name: '이지영', codeHash: 'sha256$807eb2c448c3$8d61a5bf24a7447272438a2a2fca9a09239cd232367a916c208c302bfee9585c', isAdmin: true },
+        { name: '이지영', codeHash: 'sha256$807eb2c448c3$05b750ea80cc779e0027cf2cb928fdf5f570a7b8bf484b35234f8387a233cee5', isAdmin: true },
         { name: '은경쌤', codeHash: 'sha256$demodemo0001$' + '0'.repeat(64), isAdmin: false },
       ],
       rewards: [], claims: [], attempts: {}, currentUserId: 'u_me', seen: {},

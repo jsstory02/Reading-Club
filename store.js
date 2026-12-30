@@ -32,7 +32,7 @@
 
   /* 로컬 모드 기본 관리자 선생님 (코드 원문이 아닌 sha256 해시) */
   const LOCAL_TEACHER_SEED = [
-    { name: '이지영', codeHash: 'sha256$807eb2c448c3$8d61a5bf24a7447272438a2a2fca9a09239cd232367a916c208c302bfee9585c', isAdmin: true },
+    { name: '이지영', codeHash: 'sha256$807eb2c448c3$05b750ea80cc779e0027cf2cb928fdf5f570a7b8bf484b35234f8387a233cee5', isAdmin: true },
   ];
 
   /* ---------------- 작은 도구 ---------------- */
@@ -419,6 +419,7 @@
     loadDemo(state) { this.data = state; this._save(); return this; }
     async localListProfiles() { return this.data.profiles.map(function (p) { return { userId: p.userId, nickname: p.nickname, animal: p.animal }; }); }
     async localSwitchProfile(userId) { if (!this._profileOf(userId)) throw new Error('없는 친구예요.'); this.data.currentUserId = userId; this._save(); return clone(this._me()); }
+    async logout() { this.data.currentUserId = null; this._save(); return true; }
     async resetLocal() { localStorage.removeItem(LOCAL_KEY); localStorage.removeItem('rc_seen_v2'); }
   }
 
@@ -468,6 +469,14 @@
       try { localStorage.setItem(SESS_KEY, JSON.stringify(this.session)); } catch (e) { /* 무시 */ }
     }
     async _anon() { const s = await this._authFetch('/auth/v1/signup', { data: {}, gotrue_meta_security: {} }, 6000); this._setSession(s); }
+    /* 학생 로그아웃: 이 기기의 익명 세션을 버리고 새 익명 세션을 받아 프로필 연결을 끊어요. (기록은 서버에 그대로 남아요) */
+    async logout() {
+      this.session = null; this.uid = '';
+      try { localStorage.removeItem(SESS_KEY); } catch (e) { /* 무시 */ }
+      await this._anon();
+      this.uid = this.session.user.id;
+      return true;
+    }
     async _refresh() { const s = await this._authFetch('/auth/v1/token?grant_type=refresh_token', { refresh_token: this.session.refresh_token }, 6000); this._setSession(s); }
 
     async init() {
