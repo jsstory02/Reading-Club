@@ -57,9 +57,9 @@
     function addReaction(entryId, userId, emoji) { state.reactions.push({ entryId: entryId, userId: userId, emoji: emoji }); }
 
     /* ---- 친구들 ---- */
-    addProfile('u_me', '서윤', 'elementary', '이지영', 'rabbit',
-      ['bg_mint', 'hat_ribbon', 'gl_round', 'neck_scarf'],
-      { bg: 'bg_mint', hat: 'hat_ribbon', neck: 'neck_scarf' });
+    addProfile('u_me', '서윤', 'elementary', '이지영', 'penguin',
+      ['bg_stadium', 'hat_baseball', 'prop_bat', 'prop_ball', 'neck_scarf', 'gl_round'],
+      { bg: 'bg_stadium', hat: 'hat_baseball', neck: 'neck_scarf', prop: 'prop_bat' });
     addProfile('u_minjun', '민준', 'elementary', '이지영', 'fox',
       ['bg_butter', 'hat_crown', 'gl_sun', 'neck_cape', 'prop_book', 'gl_round', 'bg_bookshelf'],
       { bg: 'bg_butter', hat: 'hat_crown', glasses: 'gl_sun', neck: 'neck_cape', prop: 'prop_book' });
@@ -72,7 +72,7 @@
     addProfile('u_sua', '수아', 'elementary', '이지영', 'chick',
       ['bg_spring', 'hat_flower', 'gl_star', 'prop_bouquet'],
       { bg: 'bg_spring', hat: 'hat_flower', prop: 'prop_bouquet' });
-    addProfile('u_doyun', '도윤', 'middle', '이지영', 'penguin',
+    addProfile('u_doyun', '도윤', 'middle', '이지영', 'rabbit',
       ['bg_cloud', 'neck_scarf', 'gl_sun'],
       { bg: 'bg_cloud', neck: 'neck_scarf' });
     addProfile('u_yuna', '유나', 'elementary', '이지영', 'bear',
@@ -194,6 +194,8 @@
     [60 * 48, 60 * 68].forEach(function (m, i) { fillerEntry('u_doyun', i + 1, m); });
     // 유나: 2권 (마당 포함) — 1개 더
     fillerEntry('u_yuna', 2, 60 * 50);
+    // 서윤: 오래전 읽은 책 2권 더 (야구템 장만 포인트)
+    [60 * 24 * 14, 60 * 24 * 21].forEach(function (m, i) { fillerEntry('u_me', i + 12, m); });
     // 서준(은경쌤 반): 4권
     [60 * 10, 60 * 30, 60 * 55, 60 * 75].forEach(function (m, i) { fillerEntry('u_seojun', i + 8, m); });
 

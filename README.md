@@ -33,7 +33,7 @@
 ## 동물 친구 8종 · 꾸미기 상점
 
 - 동물 친구(**무료, 언제든 변경**): 고양이 · 강아지 · 토끼 · 곰돌이 · 여우 · 판다 · 펭귄 · 병아리
-- 아이템 23종(포인트로 구매 → 바로 장착): 배경 8(민트·버터·스카이·피치 60P / 책장·봄꽃·별밤·구름하늘 120P) · 모자 5(리본·꽃핀 80P, 베레모 100P, 왕관 150P, 학사모 180P) · 안경 3(동글 80P, 선글라스 100P, 별 120P) · 목도리·옷 3(스카프·넥타이 90P, 망토 130P) · 손 소품 4(연필 60P, 책 70P, 꽃다발 130P, 별지팡이 150P)
+- 아이템 27종(포인트로 구매 → 바로 장착): 배경 9(민트·버터·스카이·피치 60P / 책장·봄꽃·별밤·구름하늘 120P / **야구장** 130P) · 모자 6(리본·꽃핀 80P, **야구 모자** 90P, 베레모 100P, 왕관 150P, 학사모 180P) · 안경 3(동글 80P, 선글라스 100P, 별 120P) · 목도리·옷 3(스카프·넥타이 90P, 망토 130P) · 손 소품 6(연필 60P, 책 70P, **야구공** 80P, **야구 배트** 100P, 꽃다발 130P, 별지팡이 150P)
 - 장착 상태는 프로필 · 명예의 전당 · 피드/댓글 아바타 · 상점 미리보기에 **똑같이** 나타납니다.
 
 ## 추천도서 (인증하기 → 📚 추천도서)
@@ -58,7 +58,7 @@
 
 1. Supabase 프로젝트 `reading-club`을 활성 상태로 둡니다(일시정지라면 Restore).
 2. SQL Editor에서 `supabase-v2-migration.sql`을 실행합니다. (여러 번 실행해도 안전하게 작성되어 있습니다)
-   - 만드는 것: `rc_profiles`, `rc_items`(23종 시드), `rc_teachers`(관리자 이지영 시드), `rc_teacher_attempts`, `rc_entries`, `rc_comments`, `rc_reactions`, `rc_point_logs`, `rc_rewards`, `rc_reward_claims` + RPC 함수(`rc_*`) + RLS(읽기만 직접 허용, 쓰기는 모두 RPC)
+   - 만드는 것: `rc_profiles`, `rc_items`(27종 시드), `rc_teachers`(관리자 이지영 시드), `rc_teacher_attempts`, `rc_entries`, `rc_comments`, `rc_reactions`, `rc_point_logs`, `rc_rewards`, `rc_reward_claims` + RPC 함수(`rc_*`) + RLS(읽기만 직접 허용, 쓰기는 모두 RPC)
    - 관리자(이지영) 초기 코드는 시드에 **해시(sha256)** 로만 들어 있습니다. 코드 원문은 배포 담당자가 따로 안내합니다. 입장 후 `선생님 관리 → 내 코드 바꾸기`로 바꿀 수 있습니다.
 3. Authentication → Providers에서 **Anonymous sign-ins**를 켭니다.
 4. 앱 상단 `store.js`의 `SUPABASE_URL` / `SUPABASE_ANON_KEY`는 공개용 anon 키입니다(접근 제어는 DB RLS/RPC가 함).

@@ -34,11 +34,13 @@
     { id: 'bg_spring', slot: 'bg', name: '봄꽃', price: 120 },
     { id: 'bg_night', slot: 'bg', name: '별밤', price: 120 },
     { id: 'bg_cloud', slot: 'bg', name: '구름하늘', price: 120 },
+    { id: 'bg_stadium', slot: 'bg', name: '야구장', price: 130 },
     { id: 'hat_ribbon', slot: 'hat', name: '리본', price: 80 },
     { id: 'hat_flower', slot: 'hat', name: '꽃핀', price: 80 },
     { id: 'hat_beret', slot: 'hat', name: '베레모', price: 100 },
     { id: 'hat_crown', slot: 'hat', name: '왕관', price: 150 },
     { id: 'hat_grad', slot: 'hat', name: '학사모', price: 180 },
+    { id: 'hat_baseball', slot: 'hat', name: '야구 모자', price: 90 },
     { id: 'gl_round', slot: 'glasses', name: '동글안경', price: 80 },
     { id: 'gl_sun', slot: 'glasses', name: '선글라스', price: 100 },
     { id: 'gl_star', slot: 'glasses', name: '별안경', price: 120 },
@@ -49,6 +51,8 @@
     { id: 'prop_book', slot: 'prop', name: '책', price: 70 },
     { id: 'prop_bouquet', slot: 'prop', name: '꽃다발', price: 130 },
     { id: 'prop_wand', slot: 'prop', name: '별지팡이', price: 150 },
+    { id: 'prop_bat', slot: 'prop', name: '야구 배트', price: 100 },
+    { id: 'prop_ball', slot: 'prop', name: '야구공', price: 80 },
   ];
 
   function starPath(cx, cy, R, r, n) {
@@ -69,6 +73,7 @@
     bg_butter: '#FFEEB9',
     bg_sky: '#D7EAFB',
     bg_peach: '#FFDFCE',
+    bg_stadium: '#D8ECF8',
   };
   function bgLayer(id) {
     const fill = BGS[id] || BGS.cream;
@@ -99,6 +104,24 @@
         '<circle cx="16" cy="20" r="1.8"/><circle cx="36" cy="13" r="1.4"/><circle cx="24" cy="42" r="1.2"/>' +
         '<circle cx="104" cy="50" r="1.6"/><circle cx="12" cy="72" r="1.3"/><circle cx="108" cy="72" r="1.4"/>' +
         '<circle cx="46" cy="22" r="1"/><circle cx="78" cy="46" r="1.1"/></g>';
+    } else if (id === 'bg_stadium') {
+      const dots = ['#F28A9B', '#FFE27A', '#FFFFFF', '#7FB5E0', '#F5A65C'];
+      let crowd = '';
+      for (let r = 0; r < 2; r++) for (let i = 0; i < 12; i++) crowd += '<circle cx="' + (6 + i * 9.6 + (r ? 4 : 0)).toFixed(1) + '" cy="' + (38 + r * 10) + '" r="2.6" fill="' + dots[(i + r * 2) % dots.length] + '"/>';
+      deco =
+        '<rect x="0" y="28" width="120" height="32" fill="#BFD5E8"/>' +
+        '<rect x="0" y="28" width="120" height="4" fill="#9DBAD4"/>' +
+        crowd +
+        '<rect x="0" y="58" width="120" height="6" fill="#8FA9C4"/>' +
+        '<rect x="0" y="64" width="120" height="56" fill="#8FD082"/>' +
+        '<rect x="0" y="78" width="120" height="9" fill="#82C676"/>' +
+        '<rect x="0" y="96" width="120" height="9" fill="#82C676"/>' +
+        '<path d="M60 118 L8 68 M60 118 L112 68" stroke="#FFFFFF" stroke-width="2.2" opacity="0.9" stroke-linecap="round"/>' +
+        '<rect x="14" y="86" width="8" height="8" fill="#FFFDF8" transform="rotate(45 18 90)"/>' +
+        '<rect x="52" y="84" width="9" height="9" fill="#FFFDF8" transform="rotate(45 56.5 88.5)"/>' +
+        '<rect x="94" y="86" width="8" height="8" fill="#FFFDF8" transform="rotate(45 98 90)"/>' +
+        '<path d="M102 18 v17" stroke="#8A6C52" stroke-width="2" stroke-linecap="round"/>' +
+        '<path d="M102 18 l12 4 l-12 4 Z" fill="#F2A24A"/>';
     } else if (id === 'bg_cloud') {
       deco =
         '<g fill="#FFFFFF" opacity="0.92">' +
@@ -198,14 +221,27 @@
     },
     penguin: function () {
       return (
-        '<ellipse cx="22" cy="84" rx="7" ry="14" fill="#4E6A8C" transform="rotate(20 22 84)"/>' +
-        '<ellipse cx="98" cy="84" rx="7" ry="14" fill="#4E6A8C" transform="rotate(-20 98 84)"/>' +
-        '<ellipse cx="60" cy="110" rx="30" ry="18" fill="#5B789C"/>' +
-        '<ellipse cx="60" cy="63" rx="33" ry="31" fill="#5B789C"/>' +
-        '<ellipse cx="60" cy="70" rx="25" ry="24" fill="#FFFDF9"/>' +
-        '<ellipse cx="60" cy="110" rx="17" ry="13" fill="#FFFDF9"/>' +
-        blush(75) + eyes(63) +
-        '<path d="M53 69 L67 69 L60 79 Z" fill="#F6A742" stroke="#E08B2A" stroke-width="1.2" stroke-linejoin="round"/>'
+        // 양옆 짧고 둥근 날개 (몸 아래쪽에 붙어 자연스럽게)
+        '<ellipse cx="27" cy="95" rx="6.5" ry="12" fill="#48648A" transform="rotate(22 27 95)"/>' +
+        '<ellipse cx="93" cy="95" rx="6.5" ry="12" fill="#48648A" transform="rotate(-22 93 95)"/>' +
+        // 통통한 아기 펭귄 발
+        '<ellipse cx="46" cy="116" rx="9" ry="4.6" fill="#F7A83C"/>' +
+        '<ellipse cx="74" cy="116" rx="9" ry="4.6" fill="#F7A83C"/>' +
+        // 몸통
+        '<ellipse cx="60" cy="103" rx="30" ry="20" fill="#55749B"/>' +
+        '<ellipse cx="60" cy="105" rx="19" ry="13" fill="#FFFDF9"/>' +
+        // 동그란 머리
+        '<ellipse cx="60" cy="62" rx="34" ry="31" fill="#55749B"/>' +
+        // 얼굴 · 배 흰색
+        '<ellipse cx="60" cy="72" rx="25" ry="27" fill="#FFFDF9"/>' +
+        // 머리 위 동그란 털 한 가닥
+        '<path d="M56 34 q0 -9 7 -9 q-2.4 4 0.6 9 Z" fill="#55749B"/>' +
+        // 볼터치
+        '<ellipse cx="39" cy="72" rx="5.4" ry="3.2" fill="#F9B3AC" opacity="0.78"/>' +
+        '<ellipse cx="81" cy="72" rx="5.4" ry="3.2" fill="#F9B3AC" opacity="0.78"/>' +
+        eyes(61) +
+        // 깜찍한 부리
+        '<path d="M53.5 68 Q60 64.5 66.5 68 Q63.5 76 60 77 Q56.5 76 53.5 68 Z" fill="#F9AA3F" stroke="#E08B2A" stroke-width="1.4" stroke-linejoin="round"/>'
       );
     },
     chick: function () {
@@ -236,6 +272,14 @@
     hat_grad:
       '<path d="M60 14 L92 26 L60 38 L28 26 Z" fill="#3F3B3A"/><rect x="44" y="34" width="32" height="9" rx="3" fill="#3F3B3A"/>' +
       '<path d="M84 28 q8 6 6 18" stroke="#F4C542" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="90" cy="47" r="3.2" fill="#F4C542"/>',
+    hat_baseball:
+      '<g>' +
+      '<path d="M28 47 Q28 17 60 17 Q92 17 92 47 Z" fill="#3B5686"/>' +
+      '<path d="M60 17 V45 M44 22 Q50 30 50 44 M76 22 Q70 30 70 44" stroke="#2C436C" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="60" cy="17" r="3.4" fill="#D9574F"/>' +
+      '<path d="M24 48 Q60 38 96 48 Q97 58 60 53 Q23 58 24 48 Z" fill="#D9574F" stroke="#B8433C" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="' + starPath(60, 32, 5, 2.3) + '" fill="#FFF3D2"/>' +
+      '</g>',
     gl_round:
       '<g fill="rgba(255,255,255,0.35)" stroke="#4A3B32" stroke-width="2.4"><circle cx="47" cy="62" r="10"/><circle cx="73" cy="62" r="10"/><path d="M57 62 q3 -3 6 0" fill="none"/></g>',
     gl_sun:
@@ -261,6 +305,19 @@
       '<g transform="translate(30 100)"><path d="M0 0 L-4 -16 M0 0 L2 -18 M0 0 L7 -14" stroke="#7DB89A" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="-5" cy="-17" r="4" fill="#FFB3C1"/><circle cx="-5" cy="-17" r="1.6" fill="#FFE27A"/><circle cx="3" cy="-20" r="4.4" fill="#FFD45E"/><circle cx="3" cy="-20" r="1.7" fill="#F08C7A"/><circle cx="9" cy="-15" r="3.8" fill="#C9B6EE"/><circle cx="9" cy="-15" r="1.5" fill="#FFE27A"/><path d="M-7 -2 L7 -2 L4 8 L-4 8 Z" fill="#F2B6C4"/></g>',
     prop_wand:
       '<g transform="translate(96 96) rotate(24)"><rect x="-2.2" y="-16" width="4.4" height="34" rx="2" fill="#C9A26B"/><path d="' + starPath(0, -23, 10, 4.6) + '" fill="#FFE27A" stroke="#E8A23C" stroke-width="2" stroke-linejoin="round"/></g>',
+    prop_bat:
+      '<g transform="translate(96 94) rotate(26)">' +
+      '<path d="M-2.6 15 L-2.6 -1 Q-6.8 -14 -4.4 -25 Q0 -32 4.4 -25 Q6.8 -14 2.6 -1 L2.6 15 Z" fill="#E8BD82" stroke="#B98549" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M-2.4 -1 L2.4 -1 L2.2 10 L-2.2 10 Z" fill="#8A5A36"/>' +
+      '<path d="M-3.2 11 L3.2 11 L3.2 15 Q3.2 18 0 18 Q-3.2 18 -3.2 15 Z" fill="#8A5A36"/>' +
+      '<path d="M-2.8 -19 q2.8 -4 5.6 0" stroke="#F4DDB6" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+      '</g>',
+    prop_ball:
+      '<g transform="translate(29 100)">' +
+      '<circle r="13" fill="#FFFDF8" stroke="#B9A992" stroke-width="1.8"/>' +
+      '<path d="M-8.5 -8.5 q5.5 8.5 0 17 M8.5 -8.5 q-5.5 8.5 0 17" stroke="#E0605A" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+      '<path d="M-9.6 -3.6 l2.2 1.4 M-9.4 3.4 l2.2 -1.2 M9.6 -3.6 l-2.2 1.4 M9.4 3.4 l-2.2 -1.2" stroke="#E0605A" stroke-width="1.6" stroke-linecap="round"/>' +
+      '</g>',
   };
 
   function avatarSvg(animal, equipped, opts) {

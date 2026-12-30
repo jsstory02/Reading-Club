@@ -131,11 +131,13 @@ create table if not exists public.rc_reward_claims (
 insert into public.rc_items (id, slot, name, price, sort) values
   ('bg_mint','bg','민트',60,1), ('bg_butter','bg','버터',60,2), ('bg_sky','bg','하늘',60,3), ('bg_peach','bg','피치',60,4),
   ('bg_bookshelf','bg','책장',120,5), ('bg_spring','bg','봄꽃',120,6), ('bg_night','bg','별밤',120,7), ('bg_cloud','bg','구름하늘',120,8),
+  ('bg_stadium','bg','야구장',130,9),
   ('hat_ribbon','hat','리본',80,11), ('hat_flower','hat','꽃핀',80,12), ('hat_beret','hat','베레모',100,13),
-  ('hat_crown','hat','왕관',150,14), ('hat_grad','hat','학사모',180,15),
+  ('hat_crown','hat','왕관',150,14), ('hat_grad','hat','학사모',180,15), ('hat_baseball','hat','야구 모자',90,16),
   ('gl_round','glasses','동글안경',80,21), ('gl_sun','glasses','선글라스',100,22), ('gl_star','glasses','별안경',120,23),
   ('neck_scarf','neck','스카프',90,31), ('neck_tie','neck','넥타이',90,32), ('neck_cape','neck','망토',130,33),
-  ('prop_pencil','prop','연필',60,41), ('prop_book','prop','책',70,42), ('prop_bouquet','prop','꽃다발',130,43), ('prop_wand','prop','별지팡이',150,44)
+  ('prop_pencil','prop','연필',60,41), ('prop_book','prop','책',70,42), ('prop_bouquet','prop','꽃다발',130,43), ('prop_wand','prop','별지팡이',150,44),
+  ('prop_bat','prop','야구 배트',100,45), ('prop_ball','prop','야구공',80,46)
 on conflict (id) do update set slot = excluded.slot, name = excluded.name, price = excluded.price, sort = excluded.sort;
 
 -- 관리자 이지영 선생님 (기본 코드의 sha256 해시. 원문은 저장소에 없습니다.)
