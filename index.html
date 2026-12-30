@@ -3,48 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>책갈피 · 우리 모임의 책장</title>
-<meta name="description" content="여러 독서모임을 한 곳에서. 함께 읽은 책, 기억에 남은 한 문장, 소감, 사진과 목소리까지 모임별로 쌓이는 기록장.">
-<meta name="theme-color" content="#FBF7EF">
+<title>책갈피 · 우리 반 독서 친구들</title>
+<meta name="description" content="아이들이 책을 읽고 소감을 남기면 포인트가 쌓이고, 귀여운 동물 친구를 꾸미고, 선생님과 친구들이 함께 응원하는 독서 인증 앱.">
+<meta name="theme-color" content="#FBF3E4">
 <meta name="robots" content="noindex, nofollow">
-<meta property="og:title" content="책갈피 · 우리 모임의 책장">
-<meta property="og:description" content="함께 읽은 시간을 남기는 곳. 모임을 만들고 초대 링크로 친구를 부르세요.">
+<meta property="og:title" content="책갈피 · 우리 반 독서 친구들">
+<meta property="og:description" content="읽은 책을 기록하고, 포인트로 동물 친구를 꾸며요!">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322304F'/%3E%3Cpath d='M11 7h10v18l-5-4-5 4z' fill='%23D9B776'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322304F'/%3E%3Cpath d='M11 7h10v18l-5-4-5 4z' fill='%23D9B776'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23FBF3E4'/%3E%3Cpath d='M9 7.5h14a1.5 1.5 0 0 1 1.5 1.5v15L16 19.4 7.5 24V9A1.5 1.5 0 0 1 9 7.5Z' fill='%23F5B65C' stroke='%233E3428' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M12 12h8M12 15.5h6' stroke='%233E3428' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23FBF3E4'/%3E%3Cpath d='M9 7.5h14a1.5 1.5 0 0 1 1.5 1.5v15L16 19.4 7.5 24V9A1.5 1.5 0 0 1 9 7.5Z' fill='%23F5B65C' stroke='%233E3428' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="#/" data-action="go-home" aria-label="책갈피 홈으로">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M7 4.6h10a1 1 0 0 1 1 1v14.2l-6-4.4-6 4.4V5.6a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.4 8.6h5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-      </span>
-      <span class="brand-text">
-        <strong>책갈피</strong>
-        <span>우리 모임의 책장</span>
-      </span>
-    </a>
-    <div class="topbar-actions">
-      <span class="mode-chip" id="mode-chip" hidden></span>
-      <button class="icon-btn" type="button" data-action="open-settings" aria-label="설정 열기">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M4 12h5M4 17h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16.5" cy="7" r="2.1" stroke="currentColor" stroke-width="1.6"/><circle cx="12.5" cy="12" r="2.1" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="17" r="2.1" stroke="currentColor" stroke-width="1.6"/></svg>
-      </button>
-    </div>
-  </div>
-</header>
-
+<header class="topbar"><div class="topbar-inner" id="topbar"></div></header>
 <main id="app" class="shell" aria-live="polite"></main>
-
+<nav id="nav" class="bottom-nav" aria-label="주요 메뉴"></nav>
 <div id="modal-root"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js" defer></script>
+<script src="recommended-data.js"></script>
+<script src="characters.js"></script>
+<script src="store.js"></script>
+<script src="demo-seed.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

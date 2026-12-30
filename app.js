@@ -1,2415 +1,1362 @@
 /* ==========================================================
-   책갈피 — 우리 모임의 책장
-   정적 웹앱 + Supabase(선택) / localStorage·IndexedDB 폴백
+   책갈피 v2 — 화면 · 라우터 · 이벤트
    ========================================================== */
-'use strict';
+(function () {
+  'use strict';
 
-/* ---------------- 0. 상수 ---------------- */
-const CONFIG_KEY = 'rc_config_v1';
-/* 배포용 기본 연결값: 링크만 열어도 바로 '여러 기기에서 함께' 모드로 열립니다.
-   anon public key는 공개되어도 되는 키이고, 실제 접근 제어는 Supabase의 RLS 정책이 합니다.
-   service_role 키는 절대 여기에 넣지 마세요. */
-const DEFAULT_SUPABASE = {
-  supabaseUrl: 'https://pchngvhkhegkixvaeggs.supabase.co',
-  supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBjaG5ndmhraGVna2l4dmFlZ2dzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNDE4NjUsImV4cCI6MjExMTkxNzg2NX0.ErqMTE414HYN36pnVH6I6EDFchBHIH5TLjE5241rMaU',
-};
-const DB_KEY = 'rc_db_v1';
-const MYROOMS_KEY = 'rc_myrooms_v1';
-const UID_KEY = 'rc_uid_v1';
-const NICK_KEY = 'rc_nick_v1';
-const BUCKET = 'reading-club-media';
+  const C = window.RC_STORE.CONST;
+  C.charCount = window.RC_STORE.charCount; C.normTitle = window.RC_STORE.normTitle; C.normText = window.RC_STORE.normText;
+  const CH = window.RC_CHAR;
+  const $ = function (sel, root) { return (root || document).querySelector(sel); };
+  const $$ = function (sel, root) { return Array.from((root || document).querySelectorAll(sel)); };
 
-const REACTIONS = [
-  { e: '❤️', label: '좋아요' },
-  { e: '👏', label: '박수' },
-  { e: '✨', label: '울림' },
-];
-const COVER_COLORS = ['#22304F', '#2F4A3E', '#6E2E35', '#B4813A', '#4B3556', '#2B5A5E', '#9A4B2E', '#33302C', '#53687F', '#5E6242'];
-const EMOJIS = ['📚', '📖', '🕯️', '🌿', '☕', '🪶', '🌙', '✒️', '🧸', '🍂', '🕊️', '🫖'];
-const AVATAR_COLORS = ['#324A76', '#3C5B48', '#8C4A3C', '#6B4E7A', '#2B5A5E', '#8A6A2F', '#4A5A7A', '#7A3E52'];
-
-const AUDIO_TYPES = ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
-
-/* ---------------- 1. 작은 도구들 ---------------- */
-const $ = (sel, root) => (root || document).querySelector(sel);
-const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
-
-function esc(v) {
-  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function uuid() {
-  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-function makeCode() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 6; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return out;
-}
-function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function avatarColor(name) {
-  let h = 0;
-  for (const ch of String(name || '?')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
-}
-function initialOf(name) { return String(name || '?').trim().slice(0, 1) || '?'; }
-function pad2(n) { return String(n).padStart(2, '0'); }
-
-function todayISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-function parseDateOnly(v) {
-  if (!v) return null;
-  const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return null;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
-function fmtDate(v) {
-  const d = typeof v === 'string' ? parseDateOnly(v) : v;
-  if (!d || isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
-}
-function timeAgo(iso) {
-  if (!iso) return '';
-  const t = new Date(iso).getTime();
-  if (isNaN(t)) return '';
-  const diff = Date.now() - t;
-  if (diff < 60 * 1000) return '방금';
-  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)}분 전`;
-  if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)}시간 전`;
-  if (diff < 48 * 60 * 60 * 1000) return '어제';
-  return fmtDate(new Date(t));
-}
-function fmtDuration(sec) {
-  const s = Math.max(0, Math.round(Number(sec) || 0));
-  return `${Math.floor(s / 60)}:${pad2(s % 60)}`;
-}
-function debounce(fn, ms) {
-  let t;
-  return function (...args) { clearTimeout(t); t = setTimeout(() => fn.apply(this, args), ms); };
-}
-function fv(form, name) {
-  const el = form.elements.namedItem(name);
-  return el ? String(el.value == null ? '' : el.value).trim() : '';
-}
-function download(filename, blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-
-let toastTimer = null;
-function toast(msg) {
-  const el = $('#toast');
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
-}
-
-/* ---------------- 2. IndexedDB (로컬 모드의 사진·녹음 보관) ---------------- */
-const IDB = {
-  _p: null,
-  open() {
-    if (this._p) return this._p;
-    this._p = new Promise((resolve, reject) => {
-      if (!window.indexedDB) { reject(new Error('이 브라우저에서는 사진·녹음 저장소를 쓸 수 없어요.')); return; }
-      const req = indexedDB.open('rc_blobs_v1', 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error('저장소를 열 수 없어요.'));
-    });
-    return this._p;
-  },
-  async put(key, blob) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('blobs', 'readwrite');
-      tx.objectStore('blobs').put(blob, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  },
-  async get(key) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('blobs', 'readonly');
-      const r = tx.objectStore('blobs').get(key);
-      r.onsuccess = () => resolve(r.result || null);
-      r.onerror = () => reject(r.error);
-    });
-  },
-  async del(key) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('blobs', 'readwrite');
-      tx.objectStore('blobs').delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  },
-};
-
-/* ---------------- 3. 이미지 줄이기 ---------------- */
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('사진을 읽지 못했어요. 다른 사진으로 시도해 주세요.'));
-    img.src = url;
-  });
-}
-async function compressImage(file, maxSide, quality) {
-  maxSide = maxSide || 1600;
-  quality = quality || 0.86;
-  if (!file.type || !file.type.startsWith('image/')) throw new Error('사진 파일이 아니에요.');
-  if (file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await loadImage(url);
-    const w0 = img.naturalWidth || img.width;
-    const h0 = img.naturalHeight || img.height;
-    if (!w0 || !h0) return file;
-    const scale = Math.min(1, maxSide / Math.max(w0, h0));
-    const w = Math.max(1, Math.round(w0 * scale));
-    const h = Math.max(1, Math.round(h0 * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-    return blob || file;
-  } finally {
-    URL.revokeObjectURL(url);
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function num(n) { return Number(n || 0).toLocaleString('ko-KR'); }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function fmtDate(iso) { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return d.getFullYear() + '. ' + (d.getMonth() + 1) + '. ' + d.getDate() + '.'; }
+  function fmtDateTime(iso) { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function timeAgo(iso) {
+    if (!iso) return ''; const t = new Date(iso).getTime(); if (isNaN(t)) return '';
+    const diff = Date.now() - t;
+    if (diff < 60000) return '방금';
+    if (diff < 3600000) return Math.floor(diff / 60000) + '분 전';
+    if (diff < 86400000) return Math.floor(diff / 3600000) + '시간 전';
+    if (diff < 172800000) return '어제';
+    if (diff < 7 * 86400000) return Math.floor(diff / 86400000) + '일 전';
+    return fmtDate(iso);
   }
-}
-function blobToDataURL(blob) {
-  return new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => resolve(fr.result);
-    fr.onerror = () => reject(new Error('사진을 변환하지 못했어요.'));
-    fr.readAsDataURL(blob);
-  });
-}
-function dataURLToBlob(dataUrl) {
-  const [head, body] = String(dataUrl).split(',');
-  const mime = (head.match(/data:([^;]+)/) || [, 'image/jpeg'])[1];
-  const bin = atob(body || '');
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: mime });
-}
+  function coverUrlOk(u) { return typeof u === 'string' && (/^data:image\/(png|jpe?g|webp|gif);/i.test(u) || /^https:\/\//i.test(u)); }
+  const COVER_COLORS = ['#F2C6A0', '#BFD9EE', '#CDE6D2', '#F6D7DE', '#DCCFEF', '#F5E3A1', '#F7B9A8', '#A9D6D0'];
+  function colorForTitle(t) { let h = 0; for (const ch of String(t || '?')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COVER_COLORS[h % COVER_COLORS.length]; }
 
-/* ---------------- 4. 로컬 저장소 (기본 모드) ---------------- */
-class LocalStore {
-  constructor() {
-    this.mode = 'local';
-    this._db = null;
-    this._raw = null;
-    this.uid = '';
-    this._urls = new Map();
-  }
-  get userId() { return this.uid; }
-
-  /** 다른 탭이 먼저 저장했으면 그 내용을 다시 읽어 옵니다. */
-  _sync() {
-    let raw = '';
-    try { raw = localStorage.getItem(DB_KEY) || ''; } catch (e) { return; }
-    if (raw === this._raw) return;
-    this._raw = raw;
-    this._db = this._read();
-  }
-  get db() { this._sync(); return this._db; }
-  set db(v) { this._db = v; }
-
-  async init() {
-    this.uid = localStorage.getItem(UID_KEY) || '';
-    if (!this.uid) { this.uid = 'u_' + uuid(); localStorage.setItem(UID_KEY, this.uid); }
-    this._raw = localStorage.getItem(DB_KEY) || '';
-    this._db = this._read();
-  }
-  _read() {
-    const empty = { rooms: [], members: [], books: [], entries: [], reactions: [], media: [] };
-    try {
-      const raw = localStorage.getItem(DB_KEY);
-      if (!raw) return empty;
-      const d = JSON.parse(raw);
-      if (!d || !Array.isArray(d.rooms)) return empty;
-      return {
-        rooms: d.rooms,
-        members: d.members || [],
-        books: d.books || [],
-        entries: d.entries || [],
-        reactions: d.reactions || [],
-        media: d.media || [],
-      };
-    } catch (e) {
-      console.warn('[책갈피] 저장 데이터를 읽지 못했습니다', e);
-      return empty;
-    }
-  }
-  _save() {
-    try {
-      const raw = JSON.stringify(this._db);
-      localStorage.setItem(DB_KEY, raw);
-      this._raw = raw;
-    } catch (e) {
-      throw new Error('이 기기의 저장 공간이 가득 찼어요. 큰 사진을 지우거나 내보낸 뒤 다시 시도해 주세요.');
-    }
-  }
-  _publicRoom(r) {
-    return { id: r.id, name: r.name, description: r.description || '', emoji: r.emoji || '📚', inviteCode: r.inviteCode, leaderName: r.leaderName || '', createdAt: r.createdAt, hasPin: !!r.pin };
-  }
-  _myList() {
-    try { const v = JSON.parse(localStorage.getItem(MYROOMS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
-  }
-  _remember(roomId, nickname) {
-    const list = this._myList().filter((x) => x.id !== roomId);
-    list.unshift({ id: roomId, nickname, at: Date.now() });
-    localStorage.setItem(MYROOMS_KEY, JSON.stringify(list));
-  }
-  _forget(roomId) {
-    localStorage.setItem(MYROOMS_KEY, JSON.stringify(this._myList().filter((x) => x.id !== roomId)));
-  }
-  _uniqueCode() {
-    for (let i = 0; i < 40; i++) {
-      const c = makeCode();
-      if (!this.db.rooms.some((r) => r.inviteCode === c)) return c;
-    }
-    return makeCode() + Date.now().toString(36).slice(-2).toUpperCase();
-  }
-  _member(roomId) {
-    return this.db.members.find((m) => m.roomId === roomId && m.userId === this.uid) || null;
-  }
-  _nicknameFor(roomId) {
-    const m = this._member(roomId);
-    return m ? m.nickname : '친구';
-  }
-
-  async myRooms() {
-    const out = [];
-    for (const item of this._myList()) {
-      const room = this.db.rooms.find((r) => r.id === item.id);
-      if (!room) continue;
-      const me = this._member(room.id);
-      if (!me) continue;
-      out.push({
-        id: room.id,
-        name: room.name,
-        emoji: room.emoji || '📚',
-        role: me.role,
-        nickname: me.nickname,
-        memberCount: this.db.members.filter((m) => m.roomId === room.id).length,
-        bookCount: this.db.books.filter((b) => b.roomId === room.id).length,
-      });
-    }
-    return out;
-  }
-
-  async createRoom({ name, description, emoji, nickname, pin }) {
-    const now = new Date().toISOString();
-    const room = {
-      id: uuid(), name: name.trim(), description: (description || '').trim(),
-      emoji: emoji || '📚', inviteCode: this._uniqueCode(), pin: (pin || '').trim(),
-      leaderName: nickname, createdAt: now,
-    };
-    this.db.rooms.push(room);
-    this.db.members.push({ id: uuid(), roomId: room.id, userId: this.uid, nickname, role: 'leader', joinedAt: now });
-    this._remember(room.id, nickname);
-    this._save();
-    return this._publicRoom(room);
-  }
-
-  async peekRoom(code) {
-    const room = this.db.rooms.find((r) => r.inviteCode === String(code || '').trim().toUpperCase());
-    if (!room) return null;
-    return { id: room.id, name: room.name, emoji: room.emoji || '📚', hasPin: !!room.pin };
-  }
-
-  async joinRoom({ code, nickname, pin }) {
-    const room = this.db.rooms.find((r) => r.inviteCode === String(code || '').trim().toUpperCase());
-    if (!room) throw new Error('초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.');
-    if (room.pin && String(pin || '').trim() !== room.pin) throw new Error('PIN이 맞지 않아요. 모임장에게 확인해 주세요.');
-    const name = (nickname || '').trim() || '친구';
-    const existing = this._member(room.id);
-    if (existing) existing.nickname = name;
-    else this.db.members.push({ id: uuid(), roomId: room.id, userId: this.uid, nickname: name, role: 'member', joinedAt: new Date().toISOString() });
-    this._remember(room.id, name);
-    this._save();
-    return this._publicRoom(room);
-  }
-
-  async getRoom(roomId) {
-    const room = this.db.rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error('모임을 찾을 수 없어요. 초대 링크를 다시 확인해 주세요.');
-    const me = this._member(roomId);
-    if (!me) throw new Error('이 모임에 아직 들어오지 않았어요. 초대 링크로 참여해 주세요.');
-    return Object.assign(this._publicRoom(room), { myNickname: me.nickname, myRole: me.role });
-  }
-
-  async updateRoom(roomId, patch) {
-    const room = this.db.rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error('모임을 찾을 수 없어요.');
-    if (patch.name != null) room.name = String(patch.name).trim() || room.name;
-    if (patch.emoji != null) room.emoji = patch.emoji;
-    if (patch.description != null) room.description = patch.description;
-    this._save();
-    return this._publicRoom(room);
-  }
-
-  async renameMe(roomId, nickname) {
-    const me = this._member(roomId);
-    if (!me) throw new Error('이 모임의 멤버가 아니에요.');
-    me.nickname = String(nickname || '').trim() || me.nickname;
-    this._remember(roomId, me.nickname);
-    this._save();
-    return me.nickname;
-  }
-
-  async regenerateCode(roomId) {
-    const room = this.db.rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error('모임을 찾을 수 없어요.');
-    room.inviteCode = this._uniqueCode();
-    this._save();
-    return room.inviteCode;
-  }
-
-  async leaveRoom(roomId) {
-    this.db.members = this.db.members.filter((m) => !(m.roomId === roomId && m.userId === this.uid));
-    this._forget(roomId);
-    this._save();
-  }
-
-  async listMembers(roomId) {
-    return this.db.members
-      .filter((m) => m.roomId === roomId)
-      .sort((a, b) => (a.role === 'leader' ? -1 : 0) - (b.role === 'leader' ? -1 : 0) || String(a.joinedAt).localeCompare(String(b.joinedAt)))
-      .map((m) => ({ id: m.id, userId: m.userId, nickname: m.nickname, role: m.role, joinedAt: m.joinedAt, isMe: m.userId === this.uid }));
-  }
-
-  async listBooks(roomId) {
-    return this.db.books
-      .filter((b) => b.roomId === roomId)
-      .sort((a, b) => {
-        const da = a.meetingDate || String(a.createdAt).slice(0, 10);
-        const db = b.meetingDate || String(b.createdAt).slice(0, 10);
-        return String(db).localeCompare(String(da));
-      })
-      .map((b) => Object.assign({}, b));
-  }
-
-  async addBook(roomId, data) {
-    const book = {
-      id: uuid(), roomId,
-      title: String(data.title || '').trim(),
-      author: String(data.author || '').trim(),
-      coverColor: data.coverColor || COVER_COLORS[0],
-      coverUrl: data.coverUrl || '',
-      sessionNo: data.sessionNo === '' || data.sessionNo == null ? null : Number(data.sessionNo),
-      meetingDate: data.meetingDate || '',
-      note: data.note || '',
-      createdAt: new Date().toISOString(),
-      createdBy: this.uid,
-    };
-    this.db.books.push(book);
-    this._save();
-    return Object.assign({}, book);
-  }
-
-  async updateBook(bookId, data) {
-    const book = this.db.books.find((b) => b.id === bookId);
-    if (!book) throw new Error('책을 찾을 수 없어요.');
-    Object.assign(book, {
-      title: data.title != null ? String(data.title).trim() : book.title,
-      author: data.author != null ? String(data.author).trim() : book.author,
-      coverColor: data.coverColor || book.coverColor,
-      coverUrl: data.coverUrl != null ? data.coverUrl : book.coverUrl,
-      sessionNo: data.sessionNo === '' || data.sessionNo == null ? book.sessionNo : Number(data.sessionNo),
-      meetingDate: data.meetingDate != null ? data.meetingDate : book.meetingDate,
-      note: data.note != null ? data.note : book.note,
-    });
-    this._save();
-    return Object.assign({}, book);
-  }
-
-  async deleteBook(bookId) {
-    const media = this.db.media.filter((m) => m.bookId === bookId);
-    for (const m of media) await this._dropBlob(m);
-    const entryIds = this.db.entries.filter((e) => e.bookId === bookId).map((e) => e.id);
-    this.db.entries = this.db.entries.filter((e) => e.bookId !== bookId);
-    this.db.reactions = this.db.reactions.filter((r) => !entryIds.includes(r.entryId));
-    this.db.media = this.db.media.filter((m) => m.bookId !== bookId);
-    this.db.books = this.db.books.filter((b) => b.id !== bookId);
-    this._save();
-  }
-
-  async listEntries(roomId) {
-    return this.db.entries
-      .filter((e) => e.roomId === roomId)
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-      .map((e) => Object.assign({}, e));
-  }
-
-  async addEntry({ roomId, bookId, sentence, thought, page }) {
-    const entry = {
-      id: uuid(), roomId, bookId, userId: this.uid,
-      nickname: this._nicknameFor(roomId),
-      sentence: String(sentence || '').trim(),
-      thought: String(thought || '').trim(),
-      page: String(page || '').trim(),
-      createdAt: new Date().toISOString(),
-    };
-    this.db.entries.push(entry);
-    this._save();
-    return entry;
-  }
-
-  async deleteEntry(entryId) {
-    this.db.entries = this.db.entries.filter((e) => e.id !== entryId);
-    this.db.reactions = this.db.reactions.filter((r) => r.entryId !== entryId);
-    this._save();
-  }
-
-  async listReactions(roomId) {
-    return this.db.reactions.filter((r) => r.roomId === roomId).map((r) => Object.assign({}, r));
-  }
-
-  async toggleReaction(entryId, emoji) {
-    const entry = this.db.entries.find((e) => e.id === entryId);
-    if (!entry) throw new Error('기록을 찾을 수 없어요.');
-    const idx = this.db.reactions.findIndex((r) => r.entryId === entryId && r.userId === this.uid && r.emoji === emoji);
-    if (idx >= 0) this.db.reactions.splice(idx, 1);
-    else this.db.reactions.push({ id: uuid(), roomId: entry.roomId, entryId, userId: this.uid, emoji, nickname: this._nicknameFor(entry.roomId) });
-    this._save();
-    return idx < 0;
-  }
-
-  async listMedia(roomId) {
-    const rows = this.db.media.filter((m) => m.roomId === roomId);
-    const out = [];
-    for (const m of rows) {
-      let url = this._urls.get(m.id);
-      if (!url) {
-        try {
-          const blob = await IDB.get(m.path);
-          if (!blob) continue;
-          url = URL.createObjectURL(blob);
-          this._urls.set(m.id, url);
-        } catch (e) { continue; }
-      }
-      out.push(Object.assign({}, m, { url }));
-    }
-    out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    return out;
-  }
-
-  async addMedia({ roomId, bookId, kind, blob, caption, durationSec }) {
-    const id = uuid();
-    await IDB.put(id, blob);
-    const rec = {
-      id, roomId, bookId, kind,
-      path: id,
-      url: URL.createObjectURL(blob),
-      caption: String(caption || '').trim(),
-      durationSec: durationSec || null,
-      nickname: this._nicknameFor(roomId),
-      userId: this.uid,
-      createdAt: new Date().toISOString(),
-    };
-    this._urls.set(id, rec.url);
-    this.db.media.push({ id, roomId, bookId, kind, path: id, caption: rec.caption, durationSec: rec.durationSec, nickname: rec.nickname, userId: rec.userId, createdAt: rec.createdAt });
-    try { this._save(); } catch (e) { await IDB.del(id); throw e; }
-    return Object.assign({}, rec);
-  }
-
-  async _dropBlob(m) {
-    try { await IDB.del(m.path); } catch (e) { /* 이미 없으면 넘어감 */ }
-    const url = this._urls.get(m.id);
-    if (url) { URL.revokeObjectURL(url); this._urls.delete(m.id); }
-  }
-
-  async deleteMedia(mediaId) {
-    const m = this.db.media.find((x) => x.id === mediaId);
-    if (!m) return;
-    await this._dropBlob(m);
-    this.db.media = this.db.media.filter((x) => x.id !== mediaId);
-    this._save();
-  }
-
-  async uploadCover(roomId, file) {
-    const small = await compressImage(file, 700, 0.8);
-    return blobToDataURL(small);
-  }
-
-  async exportData() {
-    const urls = [];
-    for (const m of this.db.media) {
-      try {
-        const blob = await IDB.get(m.path);
-        if (!blob) continue;
-        urls.push({ id: m.id, kind: m.kind, type: blob.type, data: await blobToDataURL(blob) });
-      } catch (e) { /* 건너뜀 */ }
-    }
-    return { app: '책갈피', exportedAt: new Date().toISOString(), mode: 'local', data: this.db, files: urls };
-  }
-
-  async resetAll() {
-    for (const m of this.db.media) await this._dropBlob(m);
-    localStorage.removeItem(DB_KEY);
-    localStorage.removeItem(MYROOMS_KEY);
-    this._db = { rooms: [], members: [], books: [], entries: [], reactions: [], media: [] };
-    this._raw = '';
-  }
-
-  subscribe() { /* 로컬 모드는 storage 이벤트로 처리 */ }
-  unsubscribe() {}
-}
-
-/* ---------------- 5. Supabase 연결 모드 ---------------- */
-function mapRoom(r) {
-  return { id: r.id, name: r.name, description: r.description || '', emoji: r.emoji || '📚', inviteCode: r.invite_code, leaderName: r.leader_name || '', createdAt: r.created_at };
-}
-function mapBook(b) {
-  return {
-    id: b.id, roomId: b.room_id, title: b.title, author: b.author || '',
-    coverColor: b.cover_color || COVER_COLORS[0], coverUrl: b.cover_url || '',
-    sessionNo: b.session_no, meetingDate: b.meeting_date || '', note: b.note || '',
-    createdAt: b.created_at, createdBy: b.created_by,
+  /* ---------------- 상태 ---------------- */
+  const S = {
+    store: null, mode: 'local', bootNote: '', cloudError: '',
+    profile: null, teachers: [],
+    feed: null, feedFilter: 'all', myEntries: null, myRewards: null,
+    rank: { period: 'all', metric: 'books', rows: null, loadingKey: '' },
+    writeTab: 'write',
+    wf: null, rec: { coll: 'elem', group: 'all', q: '', expanded: null, limit: 30 },
+    shopSlot: 'hat',
+    modal: null,
+    teacher: null,
+    ui: { expandedReviews: {}, expandedComments: {}, commentDrafts: {} },
+    onb: { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' },
+    seen: {},
+    busy: false,
+    view: 'feed',
   };
-}
-function mapEntry(e) {
-  return {
-    id: e.id, roomId: e.room_id, bookId: e.book_id, userId: e.user_id, nickname: e.nickname,
-    sentence: e.sentence, thought: e.thought || '', page: e.page || '', createdAt: e.created_at,
-  };
-}
-function mapReaction(r) {
-  return { id: r.id, roomId: r.room_id, entryId: r.entry_id, userId: r.user_id, emoji: r.emoji, nickname: r.nickname };
-}
-function mapMedia(m) {
-  return {
-    id: m.id, roomId: m.room_id, bookId: m.book_id, kind: m.kind, url: m.url,
-    path: m.storage_path, caption: m.caption || '', durationSec: m.duration_sec,
-    nickname: m.nickname, userId: m.user_id, createdAt: m.created_at,
-  };
-}
-function extFor(blob) {
-  const t = String((blob && blob.type) || '');
-  if (t.includes('mp4')) return 'm4a';
-  if (t.includes('webm')) return 'webm';
-  if (t.includes('ogg')) return 'ogg';
-  if (t.includes('png')) return 'png';
-  if (t.includes('webp')) return 'webp';
-  return 'jpg';
-}
 
-class SupabaseStore {
-  constructor(client) {
-    this.sb = client;
-    this.mode = 'cloud';
-    this.uid = '';
-    this._channel = null;
+  function newWf() {
+    return { book: null, manualOpen: false, manual: { title: '', author: '', coverUrl: '', coverColor: '#F2C6A0' }, sentence: '', review: '', searchQ: '', results: null, searching: false, searchErr: '', busy: false };
   }
-  get userId() { return this.uid; }
+  S.wf = newWf();
 
-  async init() {
-    let session = null;
-    const got = await this.sb.auth.getSession();
-    session = got && got.data ? got.data.session : null;
-    if (!session) {
-      const { data, error } = await this.sb.auth.signInAnonymously();
-      if (error) throw new Error('Supabase 익명 로그인을 켜 주세요. (Authentication → Sign In / Providers → Anonymous sign-ins)\n' + error.message);
-      session = data.session;
-    }
-    if (!session || !session.user) throw new Error('Supabase 로그인에 실패했어요.');
-    this.uid = session.user.id;
+  function seenKey(uid) { return 'rc_seen_v2:' + uid; }
+  function loadSeen() { try { const v = JSON.parse(localStorage.getItem(seenKey(S.profile.userId)) || 'null'); return v && v.ts ? v : { ts: 0 }; } catch (e) { return { ts: 0 }; } }
+  function saveSeen(ts) { S.seen.ts = ts; try { localStorage.setItem(seenKey(S.profile.userId), JSON.stringify({ ts: ts })); } catch (e) { /* */ } }
+  function markSeen() { if (S.profile) saveSeen(Date.now()); }
+
+  function toast(msg, kind) {
+    const el = $('#toast'); if (!el) return;
+    el.textContent = msg;
+    el.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+  function friendly(e) {
+    const m = String((e && e.message) || e || '');
+    if (/Failed to fetch|NetworkError|Load failed|aborted|AbortError/i.test(m)) return '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+    return m || '문제가 생겼어요.';
   }
 
-  async myRooms() {
-    const { data, error } = await this.sb
-      .from('members')
-      .select('room_id,nickname,role,joined_at,rooms(id,name,emoji,invite_code)')
-      .eq('user_id', this.uid)
-      .order('joined_at', { ascending: false });
-    if (error) throw error;
-    return (data || []).filter((m) => m.rooms).map((m) => ({
-      id: m.rooms.id, name: m.rooms.name, emoji: m.rooms.emoji || '📚',
-      role: m.role, nickname: m.nickname, memberCount: null, bookCount: null,
-    }));
-  }
-
-  async createRoom({ name, description, emoji, nickname, pin }) {
-    const { data, error } = await this.sb.rpc('create_room', {
-      p_name: name.trim(), p_description: (description || '').trim(),
-      p_emoji: emoji || '📚', p_nickname: nickname, p_pin: (pin || '').trim() || null,
-    });
-    if (error) throw new Error(friendly(error.message));
-    const row = Array.isArray(data) ? data[0] : data;
-    return mapRoom(row);
-  }
-
-  async peekRoom(code) {
-    const { data, error } = await this.sb.rpc('peek_room', { p_code: String(code || '').trim().toUpperCase() });
-    if (error) return null;
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row) return null;
-    return { id: row.id, name: row.name, emoji: row.emoji || '📚', hasPin: !!row.has_pin };
-  }
-
-  async joinRoom({ code, nickname, pin }) {
-    const { data, error } = await this.sb.rpc('join_room', {
-      p_code: String(code || '').trim().toUpperCase(), p_nickname: nickname, p_pin: (pin || '').trim() || null,
-    });
-    if (error) throw new Error(friendly(error.message));
-    const row = Array.isArray(data) ? data[0] : data;
-    return mapRoom(row);
-  }
-
-  async getRoom(roomId) {
-    const { data, error } = await this.sb
-      .from('rooms')
-      .select('id,name,description,emoji,invite_code,leader_name,created_at')
-      .eq('id', roomId).maybeSingle();
-    if (error) throw new Error(friendly(error.message));
-    if (!data) throw new Error('모임을 찾을 수 없어요. 초대 링크를 다시 확인해 주세요.');
-    const members = await this.listMembers(roomId);
-    const me = members.find((m) => m.isMe);
-    if (!me) throw new Error('이 모임에 아직 들어오지 않았어요. 초대 링크로 참여해 주세요.');
-    return Object.assign(mapRoom(data), { myNickname: me.nickname, myRole: me.role });
-  }
-
-  async updateRoom(roomId, patch) {
-    const row = {};
-    if (patch.name != null) row.name = String(patch.name).trim();
-    if (patch.emoji != null) row.emoji = patch.emoji;
-    if (patch.description != null) row.description = patch.description;
-    const { data, error } = await this.sb.from('rooms').update(row).eq('id', roomId)
-      .select('id,name,description,emoji,invite_code,leader_name,created_at').maybeSingle();
-    if (error) throw new Error(friendly(error.message));
-    return mapRoom(data);
-  }
-
-  async renameMe(roomId, nickname) {
-    const { data, error } = await this.sb.from('members').update({ nickname }).eq('room_id', roomId).eq('user_id', this.uid)
-      .select('nickname').maybeSingle();
-    if (error) throw new Error(friendly(error.message));
-    return data ? data.nickname : nickname;
-  }
-
-  async regenerateCode(roomId) {
-    const { data, error } = await this.sb.rpc('regenerate_code', { p_room: roomId });
-    if (error) throw new Error(friendly(error.message));
-    return data;
-  }
-
-  async leaveRoom(roomId) {
-    const { error } = await this.sb.from('members').delete().eq('room_id', roomId).eq('user_id', this.uid);
-    if (error) throw new Error(friendly(error.message));
-  }
-
-  async listMembers(roomId) {
-    const { data, error } = await this.sb.from('members')
-      .select('id,user_id,nickname,role,joined_at').eq('room_id', roomId).order('joined_at', { ascending: true });
-    if (error) throw new Error(friendly(error.message));
-    return (data || []).map((m) => ({
-      id: m.id, userId: m.user_id, nickname: m.nickname, role: m.role,
-      joinedAt: m.joined_at, isMe: m.user_id === this.uid,
-    })).sort((a, b) => (a.role === 'leader' ? -1 : 0) - (b.role === 'leader' ? -1 : 0));
-  }
-
-  async listBooks(roomId) {
-    const { data, error } = await this.sb.from('books')
-      .select('*').eq('room_id', roomId)
-      .order('meeting_date', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false });
-    if (error) throw new Error(friendly(error.message));
-    return (data || []).map(mapBook);
-  }
-
-  async addBook(roomId, data) {
-    const row = {
-      room_id: roomId, title: String(data.title || '').trim(), author: String(data.author || '').trim(),
-      cover_color: data.coverColor || COVER_COLORS[0], cover_url: data.coverUrl || null,
-      session_no: data.sessionNo === '' || data.sessionNo == null ? null : Number(data.sessionNo),
-      meeting_date: data.meetingDate || null, note: data.note || '', created_by: this.uid,
-    };
-    const { data: out, error } = await this.sb.from('books').insert(row).select().single();
-    if (error) throw new Error(friendly(error.message));
-    return mapBook(out);
-  }
-
-  async updateBook(bookId, data) {
-    const row = {};
-    if (data.title != null) row.title = String(data.title).trim();
-    if (data.author != null) row.author = String(data.author).trim();
-    if (data.coverColor) row.cover_color = data.coverColor;
-    if (data.coverUrl != null) row.cover_url = data.coverUrl || null;
-    if (data.sessionNo !== undefined) row.session_no = data.sessionNo === '' || data.sessionNo == null ? null : Number(data.sessionNo);
-    if (data.meetingDate != null) row.meeting_date = data.meetingDate || null;
-    if (data.note != null) row.note = data.note;
-    const { data: out, error } = await this.sb.from('books').update(row).eq('id', bookId).select().single();
-    if (error) throw new Error(friendly(error.message));
-    return mapBook(out);
-  }
-
-  async deleteBook(bookId) {
-    const { data: files } = await this.sb.from('media').select('storage_path').eq('book_id', bookId);
-    const { error } = await this.sb.from('books').delete().eq('id', bookId);
-    if (error) throw new Error(friendly(error.message));
-    const paths = (files || []).map((f) => f.storage_path).filter(Boolean);
-    if (paths.length) { try { await this.sb.storage.from(BUCKET).remove(paths); } catch (e) { /* 파일은 남아도 무방 */ } }
-  }
-
-  async listEntries(roomId) {
-    const { data, error } = await this.sb.from('entries')
-      .select('*').eq('room_id', roomId).order('created_at', { ascending: false });
-    if (error) throw new Error(friendly(error.message));
-    return (data || []).map(mapEntry);
-  }
-
-  async addEntry({ roomId, bookId, sentence, thought, page }) {
-    const nickname = await this._nickname(roomId);
-    const { data, error } = await this.sb.from('entries').insert({
-      room_id: roomId, book_id: bookId, user_id: this.uid, nickname,
-      sentence: String(sentence || '').trim(), thought: String(thought || '').trim(), page: String(page || '').trim() || null,
-    }).select().single();
-    if (error) throw new Error(friendly(error.message));
-    return mapEntry(data);
-  }
-
-  async deleteEntry(entryId) {
-    const { error } = await this.sb.from('entries').delete().eq('id', entryId);
-    if (error) throw new Error(friendly(error.message));
-  }
-
-  async listReactions(roomId) {
-    const { data, error } = await this.sb.from('reactions').select('*').eq('room_id', roomId);
-    if (error) throw new Error(friendly(error.message));
-    return (data || []).map(mapReaction);
-  }
-
-  async toggleReaction(entryId, emoji) {
-    const { data: existing } = await this.sb.from('reactions')
-      .select('id').eq('entry_id', entryId).eq('user_id', this.uid).eq('emoji', emoji).maybeSingle();
-    if (existing) {
-      const { error } = await this.sb.from('reactions').delete().eq('id', existing.id);
-      if (error) throw new Error(friendly(error.message));
-      return false;
-    }
-    const { data: entry } = await this.sb.from('entries').select('room_id').eq('id', entryId).maybeSingle();
-    if (!entry) throw new Error('기록을 찾을 수 없어요.');
-    const { error } = await this.sb.from('reactions').insert({
-      entry_id: entryId, room_id: entry.room_id, user_id: this.uid, emoji, nickname: await this._nickname(entry.room_id),
-    });
-    if (error) throw new Error(friendly(error.message));
-    return true;
-  }
-
-  async listMedia(roomId) {
-    const { data, error } = await this.sb.from('media')
-      .select('*').eq('room_id', roomId).order('created_at', { ascending: false });
-    if (error) throw new Error(friendly(error.message));
-    return (data || []).map(mapMedia);
-  }
-
-  async addMedia({ roomId, bookId, kind, blob, caption, durationSec }) {
-    const path = `${roomId}/${kind}/${uuid()}.${extFor(blob)}`;
-    const up = await this.sb.storage.from(BUCKET).upload(path, blob, {
-      contentType: blob.type || 'application/octet-stream', cacheControl: '3600', upsert: false,
-    });
-    if (up.error) throw new Error(friendly('파일을 올리지 못했어요: ' + up.error.message));
-    const pub = this.sb.storage.from(BUCKET).getPublicUrl(path);
-    const { data, error } = await this.sb.from('media').insert({
-      room_id: roomId, book_id: bookId, kind, storage_path: path, url: pub.data.publicUrl,
-      caption: String(caption || '').trim(), duration_sec: durationSec || null,
-      nickname: await this._nickname(roomId), user_id: this.uid,
-    }).select().single();
-    if (error) { try { await this.sb.storage.from(BUCKET).remove([path]); } catch (e) {} throw new Error(friendly(error.message)); }
-    return mapMedia(data);
-  }
-
-  async deleteMedia(mediaId) {
-    const { data } = await this.sb.from('media').select('storage_path').eq('id', mediaId).maybeSingle();
-    const { error } = await this.sb.from('media').delete().eq('id', mediaId);
-    if (error) throw new Error(friendly(error.message));
-    if (data && data.storage_path) { try { await this.sb.storage.from(BUCKET).remove([data.storage_path]); } catch (e) {} }
-  }
-
-  async uploadCover(roomId, file) {
-    const small = await compressImage(file, 700, 0.82);
-    const path = `${roomId}/covers/${uuid()}.jpg`;
-    const up = await this.sb.storage.from(BUCKET).upload(path, small, { contentType: small.type || 'image/jpeg', cacheControl: '3600' });
-    if (up.error) throw new Error(friendly('표지 사진을 올리지 못했어요: ' + up.error.message));
-    return this.sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-  }
-
-  async _nickname(roomId) {
-    const { data } = await this.sb.from('members').select('nickname').eq('room_id', roomId).eq('user_id', this.uid).maybeSingle();
-    return data ? data.nickname : '친구';
-  }
-
-  async exportData() {
-    const rooms = {};
-    const [{ data: r }, { data: b }, { data: e }, { data: x }, { data: m }] = await Promise.all([
-      this.sb.from('rooms').select('*'),
-      this.sb.from('books').select('*'),
-      this.sb.from('entries').select('*'),
-      this.sb.from('reactions').select('*'),
-      this.sb.from('media').select('*'),
-    ]);
-    rooms.rooms = r || []; rooms.books = b || []; rooms.entries = e || []; rooms.reactions = x || []; rooms.media = m || [];
-    return { app: '책갈피', exportedAt: new Date().toISOString(), mode: 'cloud', data: rooms };
-  }
-
-  async resetAll() { throw new Error('클라우드 데이터는 Supabase 대시보드에서 지워 주세요.'); }
-
-  subscribe(roomId, onChange) {
-    this.unsubscribe();
-    try {
-      const ch = this.sb.channel('room-' + roomId);
-      ['entries', 'reactions', 'media', 'books'].forEach((table) => {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `room_id=eq.${roomId}` }, onChange);
-      });
-      ch.subscribe();
-      this._channel = ch;
-    } catch (e) { console.warn('[책갈피] 실시간 연결 실패', e); }
-  }
-  unsubscribe() {
-    if (this._channel) { try { this.sb.removeChannel(this._channel); } catch (e) {} this._channel = null; }
-  }
-}
-
-function friendly(msg) {
-  const m = String(msg || '');
-  if (/Bucket not found|bucket.*not found/i.test(m)) return '사진·녹음 저장소(reading-club-media 버킷)가 아직 Supabase에 없어요. 모임장이 Storage 버킷을 만들면 바로 올릴 수 있습니다.';
-  if (/duplicate key/i.test(m)) return '이미 있는 값이에요. 다시 시도해 주세요.';
-  if (/row-level security|violates row-level/i.test(m)) return '권한이 없어요. 모임 초대 링크로 다시 참여해 주세요.';
-  if (/Failed to fetch|NetworkError/i.test(m)) return '인터넷 연결을 확인해 주세요.';
-  return m || '알 수 없는 오류가 생겼어요.';
-}
-
-/* ---------------- 6. 저장소 선택 ---------------- */
-function loadConfig() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}') || {}; } catch (e) { saved = {}; }
-  // 사용자가 직접 '로컬로 되돌리기'를 누른 경우에만 기기 저장 모드로 엽니다.
-  if (saved.localOnly) return { supabaseUrl: '', supabaseAnonKey: '' };
-  return {
-    supabaseUrl: String(saved.supabaseUrl || '').trim() || DEFAULT_SUPABASE.supabaseUrl,
-    supabaseAnonKey: String(saved.supabaseAnonKey || '').trim() || DEFAULT_SUPABASE.supabaseAnonKey,
-  };
-}
-function saveConfig(cfg) {
-  const next = {
-    supabaseUrl: String(cfg.supabaseUrl || '').trim(),
-    supabaseAnonKey: String(cfg.supabaseAnonKey || '').trim(),
-  };
-  if (cfg.localOnly) next.localOnly = true;
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
-}
-
-const S = {
-  store: null,
-  mode: 'local',
-  config: loadConfig(),
-  view: 'home',
-  myRooms: [],
-  room: null,
-  roomId: '',
-  books: [],
-  bookId: '',
-  entries: [],
-  reactions: [],
-  media: [],
-  members: [],
-  joinCode: '',
-  joinPreview: null,
-  tab: 'shelf',
-  pendingInvite: null,
-  busy: false,
-  cloudWarning: '',
-  entryDraft: null,
-};
-
-async function initStore() {
-  const cfg = S.config;
-  if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
-    try {
-      const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-      const client = mod.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-        auth: { persistSession: true, autoRefreshToken: true },
-      });
-      const store = new SupabaseStore(client);
-      await store.init();
-      S.store = store;
-      S.mode = 'cloud';
-      return;
-    } catch (err) {
-      console.warn('[책갈피] Supabase 연결 실패, 로컬 모드로 엽니다', err);
-      S.cloudWarning = (err && err.message) ? err.message.split('\n')[0] : 'Supabase에 연결하지 못했어요.';
-    }
-  }
-  const local = new LocalStore();
-  await local.init();
-  S.store = local;
-  S.mode = 'local';
-}
-
-function updateModeChip() {
-  const chip = $('#mode-chip');
-  if (!chip) return;
-  chip.hidden = false;
-  if (S.mode === 'cloud') {
-    chip.className = 'mode-chip cloud';
-    chip.textContent = '동기화 중';
-    chip.title = 'Supabase에 연결되어 여러 기기에서 함께 볼 수 있어요.';
-  } else {
-    chip.className = 'mode-chip';
-    chip.textContent = '이 기기에 저장';
-    chip.title = '지금은 이 브라우저에만 기록이 저장됩니다. 설정에서 Supabase를 연결하면 여러 기기에서 함께 볼 수 있어요.';
-  }
-}
-
-/* ---------------- 7. 화면 틀 ---------------- */
-function heroArt() {
-  return `<svg viewBox="0 0 240 190" fill="none" aria-hidden="true">
-    <ellipse cx="120" cy="172" rx="88" ry="9" fill="#22304F" opacity=".08"/>
-    <path d="M120 66c-14-9-34-13-52-13-6 0-9 2-9 7v84c0 4 3 6 9 6 18 0 38 4 52 13" stroke="#22304F" stroke-width="2.4" fill="#FFFDF7" stroke-linejoin="round"/>
-    <path d="M120 66c14-9 34-13 52-13 6 0 9 2 9 7v84c0 4-3 6-9 6-18 0-38 4-52 13" stroke="#22304F" stroke-width="2.4" fill="#FFFDF7" stroke-linejoin="round"/>
-    <path d="M120 66v97" stroke="#22304F" stroke-width="2.2"/>
-    <path d="M78 82c11 0 25 2 34 7M78 98c11 0 25 2 34 7M78 114c11 0 25 2 34 7" stroke="#D9B776" stroke-width="1.8" stroke-linecap="round"/>
-    <path d="M162 82c-11 0-25 2-34 7M162 98c-11 0-25 2-34 7M162 114c-11 0-25 2-34 7" stroke="#D9B776" stroke-width="1.8" stroke-linecap="round" opacity=".5"/>
-    <path d="M148 20h24v58l-12-10-12 10z" fill="#D9B776" stroke="#B4883C" stroke-width="1.6" stroke-linejoin="round"/>
-    <path d="M44 66c0-14 8-24 21-27" stroke="#3C5B48" stroke-width="1.8" stroke-linecap="round"/>
-    <path d="M53 57c-6-4-9-9-9-16 8 1 13 6 15 12" fill="#3C5B48" opacity=".5"/>
-    <path d="M61 45c1-7 5-11 12-13 1 7-3 13-8 15" fill="#3C5B48" opacity=".35"/>
-  </svg>`;
-}
-
-function render() {
-  const app = $('#app');
-  if (!app) return;
-  captureDrafts();
-  if (S.view === 'join') app.innerHTML = viewJoin();
-  else if (S.view === 'room') app.innerHTML = viewRoom();
-  else if (S.view === 'book') app.innerHTML = viewBook();
-  else app.innerHTML = viewLanding();
-  restoreDrafts();
-  if (S.view === 'room' && S.pendingInvite && S.room && S.pendingInvite.id === S.room.id) {
-    const room = S.pendingInvite;
-    S.pendingInvite = null;
-    setTimeout(() => openInvite(room), 120);
-  }
-  updateModeChip();
-}
-
-function captureDrafts() {
-  const form = document.querySelector('form[data-form="entry"]');
-  if (form) {
-    S.entryDraft = { bookId: S.bookId, sentence: fv(form, 'sentence'), thought: fv(form, 'thought'), page: fv(form, 'page') };
-  }
-}
-function restoreDrafts() {
-  const form = document.querySelector('form[data-form="entry"]');
-  if (form && S.entryDraft && S.entryDraft.bookId === S.bookId) {
-    const set = (name, v) => { const el = form.elements.namedItem(name); if (el && !el.value) el.value = v || ''; };
-    set('sentence', S.entryDraft.sentence);
-    set('thought', S.entryDraft.thought);
-    set('page', S.entryDraft.page);
-  }
-}
-
-/* ---------------- 8. 홈 ---------------- */
-function viewLanding() {
-  const rooms = S.myRooms;
-  return `
-  <section class="hero">
-    <div>
-      <span class="eyebrow">Reading Club Diary</span>
-      <h1>함께 읽은 시간을<br><em>책갈피</em>처럼 남기는 곳</h1>
-      <p>모임을 만들고 초대 링크를 보내면, 함께 읽은 책과 기억에 남은 한 문장, 소감, 사진과 목소리가 모임별 책장에 차곡차곡 쌓입니다.</p>
-      <div class="hero-actions">
-        <button class="btn btn-primary" type="button" data-action="open-create">새 모임 만들기</button>
-        <button class="btn btn-ghost" type="button" data-action="open-join">초대 코드로 들어가기</button>
-      </div>
-    </div>
-    <div class="hero-art">${heroArt()}</div>
-  </section>
-
-  <div class="section-head">
-    <h2 class="h2">내 모임</h2>
-    ${rooms.length ? `<span class="small muted">${rooms.length}곳</span>` : ''}
-  </div>
-  ${rooms.length
-    ? `<div class="room-grid">${rooms.map(roomCard).join('')}</div>`
-    : `<div class="empty">
-         <div class="empty-art">📚</div>
-         <h3>아직 모임이 없어요</h3>
-         <p>첫 모임을 만들고 초대 링크를 단톡방에 보내 보세요. 친구들은 링크만 누르면 들어옵니다.</p>
-         <button class="btn btn-primary" type="button" data-action="open-create">모임 만들기</button>
-         ${S.mode === 'local' ? `<button class="btn btn-quiet btn-sm" type="button" data-action="create-sample" style="margin-top:8px">예시 모임으로 둘러보기</button>` : ''}
-       </div>`}
-
-  ${localLeftoverNotice()}
-  <p class="note">${modeNote()}</p>
-  `;
-}
-
-/** 클라우드 모드인데 이 기기에 예전(로컬) 모임이 남아 있으면 알려 줍니다. */
-function localLeftoverNotice() {
-  if (S.mode !== 'cloud') return '';
-  let count = 0;
-  try {
-    const raw = localStorage.getItem(DB_KEY);
-    if (raw) {
-      const d = JSON.parse(raw);
-      count = d && Array.isArray(d.rooms) ? d.rooms.length : 0;
-    }
-  } catch (e) { return ''; }
-  if (!count) return '';
-  return `<div class="banner" style="margin-top:18px">
-    <span>🗂️</span>
-    <span>이 기기에만 저장돼 있던 모임이 <b>${count}개</b> 남아 있어요. 지금은 여러 기기에서 함께 쓰는 모드라 여기 보이지 않습니다.
-    <button class="btn btn-sm btn-quiet" type="button" data-action="switch-local" style="padding:2px 6px;text-decoration:underline">그 모임들 보기</button></span>
-  </div>`;
-}
-
-function roomCard(r) {
-  const role = r.role === 'leader' ? '<span class="role-chip">모임장</span>' : '<span class="role-chip member">멤버</span>';
-  const extra = [r.nickname ? esc(r.nickname) : '', r.bookCount ? `책 ${r.bookCount}권` : '', r.memberCount ? `${r.memberCount}명` : '']
-    .filter(Boolean).join(' · ');
-  return `<button class="room-card" type="button" data-action="open-room" data-id="${esc(r.id)}">
-    <span class="room-emoji">${esc(r.emoji || '📚')}</span>
-    <span class="room-body">
-      <span class="room-name">${esc(r.name)}</span>
-      <span class="room-sub">${role} ${extra}</span>
-    </span>
-    <span class="room-arrow">›</span>
-  </button>`;
-}
-
-function modeNote() {
-  if (S.mode === 'cloud') {
-    return 'Supabase에 연결되어 있어요. 같은 초대 링크로 들어온 사람은 어느 기기에서든 같은 책장을 봅니다.';
-  }
-  if (S.cloudWarning) {
-    return `Supabase 연결에 실패해 <b>이 기기에만 저장</b> 모드로 열었어요. (${esc(S.cloudWarning)}) 설정에서 키를 다시 확인해 주세요.`;
-  }
-  return '지금은 <b>이 기기에만 저장</b>되는 모드예요. 방 만들기·초대·책·한 문장·사진·녹음을 바로 써 볼 수 있고, 설정에서 Supabase를 연결하면 여러 기기에서 함께 쓰는 모임으로 바뀝니다.';
-}
-
-/* ---------------- 9. 초대 페이지 ---------------- */
-function viewJoin() {
-  const p = S.joinPreview;
-  return `
-  <section class="card card-pad" style="max-width:540px;margin:20px auto">
-    <span class="eyebrow">Invitation</span>
-    <h1 class="h2" style="font-size:26px;margin:10px 0 6px">${p ? esc(p.name) + '에 초대되었어요' : '모임에 들어가기'}</h1>
-    <p class="muted small" style="margin:0 0 18px">
-      ${p ? `${esc(p.emoji || '📚')} 초대 코드 <b>${esc(S.joinCode)}</b>${p.hasPin ? ' · PIN이 필요한 모임이에요' : ''}`
-          : `초대 코드 <b>${esc(S.joinCode)}</b> — 이 기기에서는 아직 모임을 찾지 못했어요.<br>코드를 다시 확인하거나, 모임장이 Supabase를 연결하기 전(이 기기에만 저장 모드)이라면 모임을 만든 기기에서만 열립니다.`}
-    </p>
-    <form data-form="join" data-code="${esc(S.joinCode)}">
-      <div class="field">
-        <label for="join-nick">모임에서 쓸 이름 <span class="req">*</span></label>
-        <input class="input" id="join-nick" name="nickname" maxlength="20" placeholder="예: 지영, 서윤맘" value="${esc(lastNickname())}" required>
-      </div>
-      <div class="field">
-        <label for="join-pin">PIN (모임장이 정한 경우만)</label>
-        <input class="input" id="join-pin" name="pin" inputmode="numeric" maxlength="8" placeholder="없으면 비워 두세요">
-      </div>
-      <button class="btn btn-primary btn-block" type="submit">이 모임 들어가기</button>
-      <button class="btn btn-quiet btn-block" type="button" data-action="go-home">처음으로</button>
-    </form>
-  </section>`;
-}
-
-function lastNickname() {
-  try { return localStorage.getItem(NICK_KEY) || ''; } catch (e) { return ''; }
-}
-function rememberNickname(nick) {
-  try { if (nick) localStorage.setItem(NICK_KEY, nick); } catch (e) {}
-}
-
-/* ---------------- 10. 모임 화면 ---------------- */
-function viewRoom() {
-  const r = S.room;
-  if (!r) return `<div class="loading"><div class="spinner"></div>모임을 불러오는 중</div>`;
-  const tabs = [
-    { key: 'shelf', label: '책장' },
-    { key: 'media', label: '사진·목소리' },
-    { key: 'members', label: '멤버' },
+  /* ==========================================================
+     상단바 · 하단 탭
+     ========================================================== */
+  const TABS = [
+    { id: 'feed', label: '피드', icon: '<path d="M4 11.2 12 4.5l8 6.7V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"/>' },
+    { id: 'write', label: '인증하기', icon: '<path d="M5 19.5 6 15 15.5 5.5a2.1 2.1 0 0 1 3 3L9 18l-4 1.5ZM13.5 7.5l3 3"/>' },
+    { id: 'hall', label: '명예의전당', icon: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1.5A2.5 2.5 0 0 0 6.5 10M17 6h3v1.5A2.5 2.5 0 0 1 17.5 10M12 14v3M8.5 20h7M10 17h4v3h-4Z"/>' },
+    { id: 'shelf', label: '내 책장', icon: '<path d="M4.5 5.5A1.5 1.5 0 0 1 6 4h4.5v16H6a1.5 1.5 0 0 1-1.5-1.5v-13ZM10.5 4H18a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20h-7.5M13 8.5h4M13 12h4"/>' },
+    { id: 'teacher', label: '선생님', icon: '<path d="M3 9.5 12 5l9 4.5-9 4.5-9-4.5ZM7 12.5V17c1.4 1.3 3.1 2 5 2s3.6-.7 5-2v-4.5M21 10v5"/>' },
   ];
-  return `
-  <div class="room-head">
-    <span class="room-emoji">${esc(r.emoji || '📚')}</span>
-    <div class="room-head-main">
-      <h1>${esc(r.name)}</h1>
-      ${r.description ? `<p class="desc">${esc(r.description)}</p>` : ''}
-      <div class="stats">
-        <span>멤버 <b>${S.members.length}</b>명</span>
-        <span>책 <b>${S.books.length}</b>권</span>
-        <span>기록 <b>${S.entries.length}</b>개</span>
-        <span>내 이름 <b>${esc(r.myNickname || '')}</b></span>
-      </div>
-    </div>
-    <div class="room-head-actions">
-      <button class="btn btn-gold btn-sm" type="button" data-action="open-invite">초대하기</button>
-      <button class="icon-btn" type="button" data-action="open-room-menu" aria-label="모임 메뉴">⋯</button>
-    </div>
-  </div>
 
-  ${S.mode === 'local' ? `<div class="banner"><span>🌿</span><span>지금은 <b>이 기기에만 저장</b>되고 있어요. 친구와 함께 보려면 설정에서 Supabase를 연결하거나, 아래 <b>초대 링크</b>로 같은 기기에서 둘러보세요.</span></div>` : ''}
-
-  <div class="tabs" role="tablist">
-    ${tabs.map((t) => `<button class="tab" role="tab" type="button" aria-selected="${S.tab === t.key}" data-action="room-tab" data-tab="${t.key}">${t.label}</button>`).join('')}
-  </div>
-
-  ${S.tab === 'shelf' ? panelShelf() : S.tab === 'media' ? panelMedia() : panelMembers()}
-  `;
-}
-
-function panelShelf() {
-  if (!S.books.length) {
-    return `<div class="empty">
-      <div class="empty-art">📖</div>
-      <h3>아직 책장이 비어 있어요</h3>
-      <p>함께 읽은 책을 올리면 회차별 기록과 사진·목소리가 이 책에 쌓입니다.</p>
-      <button class="btn btn-primary" type="button" data-action="open-add-book">첫 책 올리기</button>
-    </div>`;
+  function navFor(route) {
+    if (route === 'write' || route === 'recommend') return 'write';
+    if (route === 'shop') return 'shelf';
+    return route;
   }
-  return `<div class="shelf-grid">
-    ${S.books.map(bookCard).join('')}
-    <button class="add-book-card" type="button" data-action="open-add-book" aria-label="책 추가">
-      <span class="plus">+</span>
-      <span>책 추가하기</span>
-    </button>
-  </div>`;
-}
 
-function bookCard(b) {
-  const entryCount = S.entries.filter((e) => e.bookId === b.id).length;
-  const mediaCount = S.media.filter((m) => m.bookId === b.id).length;
-  const meta = [b.author, b.meetingDate ? fmtDate(b.meetingDate) : ''].filter(Boolean).join(' · ');
-  const marks = [];
-  if (entryCount) marks.push(`기록 ${entryCount}`);
-  if (mediaCount) marks.push(`사진·목소리 ${mediaCount}`);
-  return `<button class="book-card" type="button" data-action="open-book" data-id="${esc(b.id)}">
-    <span class="book-cover" style="--cover:${esc(b.coverColor)}">
-      ${marks.length ? `<span class="cover-count">${esc(marks.join(' · '))}</span>` : ''}
-      ${b.coverUrl
-        ? `<img src="${esc(b.coverUrl)}" alt="${esc(b.title)} 표지" loading="lazy"><span class="cover-sheen"></span>`
-        : `<span class="cover-face">
-             <span>
-               <span class="cover-title">${esc(b.title)}</span>
-               ${b.author ? `<span class="cover-author">${esc(b.author)}</span>` : ''}
-               <span class="cover-rule"></span>
-             </span>
-           </span><span class="cover-sheen"></span>`}
-    </span>
-    <span class="book-meta">
-      <span class="session">${b.sessionNo ? `${b.sessionNo}회차` : '모임 책'}</span>
-      <strong>${esc(b.title)}</strong>
-      <span class="sub">${esc(meta)}</span>
-    </span>
-  </button>`;
-}
-
-function panelMedia() {
-  const rows = S.media;
-  if (!rows.length) {
-    return `${tools}
-      <div class="empty">
-        <div class="empty-art">🎙️</div>
-        <h3>사진과 목소리가 모이면</h3>
-        <p>책을 펼친 사진, 밑줄 그은 페이지, 모임에서 남긴 목소리를 책별로 모아 볼 수 있어요. 먼저 책을 하나 열어 주세요.</p>
-        <button class="btn btn-ghost" type="button" data-action="room-tab" data-tab="shelf">책장 보기</button>
-      </div>`;
-  }
-  return `<div class="section-head" style="margin-top:4px">
-      <h2 class="h2">모든 사진과 목소리</h2>
-      <span class="small muted">${rows.length}개</span>
-    </div>
-    <p class="hint" style="margin:-6px 0 14px">책을 열어 사진·녹음을 올리면 여기에 함께 모입니다.</p>
-    <div class="media-grid">${rows.map((m) => mediaTile(m, true)).join('')}</div>`;
-}
-
-function panelMembers() {
-  return `
-  <div class="card card-pad">
-    <div class="section-head" style="margin-top:0">
-      <h2 class="h2">함께하는 사람</h2>
-      <span class="small muted">${S.members.length}명</span>
-    </div>
-    <div class="members">
-      ${S.members.map((m) => `<div class="member-row">
-        <span class="avatar" style="--c:${avatarColor(m.nickname)}">${esc(initialOf(m.nickname))}</span>
-        <span class="member-name">${esc(m.nickname)}${m.isMe ? '<span class="member-me">나</span>' : ''}</span>
-        <span class="member-meta">${m.role === 'leader' ? '모임장' : '멤버'} · ${fmtDate(m.joinedAt)}부터</span>
-      </div>`).join('')}
-    </div>
-    <div class="btn-row" style="margin-top:16px">
-      <button class="btn btn-gold btn-sm" type="button" data-action="open-invite">친구 초대하기</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-action="rename-me">내 이름 바꾸기</button>
-    </div>
-  </div>
-  <p class="note">멤버는 각자 닉네임으로 들어옵니다. 모임장은 초대 코드를 새로 만들거나 모임 이름을 바꿀 수 있어요.</p>`;
-}
-
-/* ---------------- 11. 책 상세 ---------------- */
-function viewBook() {
-  const b = S.books.find((x) => x.id === S.bookId);
-  if (!b) return `<div class="loading"><div class="spinner"></div>책을 불러오는 중</div>`;
-  const entries = S.entries.filter((e) => e.bookId === b.id);
-  const media = S.media.filter((m) => m.bookId === b.id);
-  const canEdit = b.createdBy === S.store.userId || (S.room && S.room.myRole === 'leader');
-  const metaPills = [
-    b.sessionNo ? `${b.sessionNo}회차` : '',
-    b.meetingDate ? `모임일 ${fmtDate(b.meetingDate)}` : '',
-    b.note ? esc(b.note) : '',
-  ].filter(Boolean).map((t) => `<span class="meta-pill">${t}</span>`).join('');
-
-  return `
-  <div class="crumbs">
-    <button type="button" data-action="open-room" data-id="${esc(S.roomId)}">${esc(S.room.emoji)} ${esc(S.room.name)}</button>
-    <span>›</span><span>${esc(b.title)}</span>
-  </div>
-
-  <div class="book-view">
-    <aside class="book-aside">
-      <span class="big-cover" style="--cover:${esc(b.coverColor)}">
-        ${b.coverUrl
-          ? `<img src="${esc(b.coverUrl)}" alt="${esc(b.title)} 표지"><span class="cover-sheen"></span>`
-          : `<span class="cover-face"><span><span class="cover-title">${esc(b.title)}</span>${b.author ? `<span class="cover-author">${esc(b.author)}</span>` : ''}<span class="cover-rule"></span></span></span><span class="cover-sheen"></span>`}
-      </span>
-      <div class="btn-row">
-        <button class="btn btn-sm btn-ghost" type="button" data-action="open-add-book" data-id="${esc(b.id)}">책 정보 수정</button>
-        ${canEdit ? `<button class="btn btn-sm btn-quiet" type="button" data-action="delete-book" data-id="${esc(b.id)}">이 책 지우기</button>` : ''}
-      </div>
-    </aside>
-
-    <div>
-      <div class="book-info">
-        <h1>${esc(b.title)}</h1>
-        ${b.author ? `<p class="author">${esc(b.author)}</p>` : ''}
-        <div class="meta-list">${metaPills}</div>
-      </div>
-
-      <form class="card card-pad entry-form-card" data-form="entry" style="margin-top:18px">
-        <h2 class="h3" style="margin-bottom:2px">한 문장 &amp; 소감 남기기</h2>
-        <p class="hint" style="margin:0 0 14px">책을 덮으며 가장 오래 남은 문장 하나, 그리고 지금의 마음.</p>
-        <div class="field">
-          <label for="e-sentence">기억에 남은 한 문장 <span class="req">*</span></label>
-          <input class="input" id="e-sentence" name="sentence" maxlength="200" placeholder="“……”" required autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="e-thought">느낀점 / 소감</label>
-          <textarea class="textarea" id="e-thought" name="thought" maxlength="2000" placeholder="이 문장이 오늘 나에게 남긴 것..."></textarea>
-        </div>
-        <div class="row" style="align-items:flex-end">
-          <div class="field" style="flex:0 1 120px;margin-bottom:0">
-            <label for="e-page">페이지 (선택)</label>
-            <input class="input" id="e-page" name="page" maxlength="12" placeholder="p. 112" autocomplete="off">
-          </div>
-          <button class="btn btn-primary" type="submit" style="flex:1">기록 남기기</button>
-        </div>
-      </form>
-
-      <div class="section-head">
-        <h2 class="h2">한 문장 &amp; 소감</h2>
-        <span class="small muted">${entries.length}개</span>
-      </div>
-      ${entries.length ? `<div class="entry-list">${entries.map(entryCard).join('')}</div>` : `<p class="media-empty">첫 번째 한 문장을 남겨 보세요.</p>`}
-
-      <div class="section-head">
-        <h2 class="h2">사진 &amp; 목소리</h2>
-        <span class="small muted">${media.length}개</span>
-      </div>
-      ${mediaTools(b.id)}
-      ${media.length ? `<div class="media-grid">${media.map((m) => mediaTile(m, false)).join('')}</div>` : `<p class="media-empty">책 사진, 밑줄 그은 페이지, 모임에서 남긴 목소리를 올려 보세요.</p>`}
-    </div>
-  </div>`;
-}
-
-function mediaTools(bookId) {
-  if (!bookId) {
-    return `<div class="media-tools">
-      <button class="btn btn-ghost btn-sm" type="button" data-action="room-tab" data-tab="shelf">책을 골라 올리기</button>
-    </div>`;
-  }
-  return `<div class="media-tools">
-    <button class="btn btn-gold btn-sm" type="button" data-action="photo-camera" data-book="${esc(bookId)}">📷 사진 찍기</button>
-    <button class="btn btn-ghost btn-sm" type="button" data-action="photo-album" data-book="${esc(bookId)}">🖼️ 앨범에서</button>
-    <button class="btn btn-primary btn-sm" type="button" data-action="open-recorder" data-book="${esc(bookId)}">🎙️ 목소리 녹음</button>
-  </div>`;
-}
-
-function entryCard(e) {
-  const mine = e.userId === S.store.userId;
-  const mineReactions = S.reactions.filter((r) => r.entryId === e.id);
-  const reactHtml = REACTIONS.map((r) => {
-    const list = mineReactions.filter((x) => x.emoji === r.e);
-    const on = list.some((x) => x.userId === S.store.userId);
-    return `<button class="react-btn" type="button" aria-pressed="${on}" data-action="react" data-entry="${esc(e.id)}" data-emoji="${r.e}" aria-label="${r.label}">
-      <span>${r.e}</span>${list.length ? `<span class="n">${list.length}</span>` : ''}
-    </button>`;
-  }).join('');
-  return `<article class="entry">
-    <p class="entry-sentence">${esc(e.sentence)}</p>
-    ${e.thought ? `<p class="entry-thought">${esc(e.thought)}</p>` : ''}
-    <footer class="entry-foot">
-      <span class="avatar" style="--c:${avatarColor(e.nickname)}">${esc(initialOf(e.nickname))}</span>
-      <span class="who">${esc(e.nickname)}</span>
-      <span class="foot-dot">·</span>
-      <span class="foot-time">${esc(timeAgo(e.createdAt))}</span>
-      ${e.page ? `<span class="page-badge">${esc(e.page)}</span>` : ''}
-      <div class="entry-actions">
-        <div class="reactions">${reactHtml}</div>
-        ${mine || (S.room && S.room.myRole === 'leader') ? `<button class="entry-del" type="button" data-action="delete-entry" data-id="${esc(e.id)}" aria-label="기록 삭제">삭제</button>` : ''}
-      </div>
-    </footer>
-  </article>`;
-}
-
-function mediaTile(m, showBook) {
-  const book = S.books.find((b) => b.id === m.bookId);
-  const label = showBook && book ? `${book.title} · ${m.nickname}` : m.nickname;
-  if (m.kind === 'photo') {
-    return `<button class="photo-tile" type="button" data-action="open-photo" data-id="${esc(m.id)}">
-      <img src="${esc(m.url)}" alt="" loading="lazy">
-      ${m.caption ? `<span class="photo-cap">${esc(m.caption)}</span>` : ''}
-    </button>`;
-  }
-  return `<div class="audio-tile">
-    <div class="audio-top">
-      <span class="mic-badge">🎙️</span>
-      <div style="min-width:0;flex:1">
-        <div class="audio-title">${esc(m.caption || '목소리 기록')}</div>
-        <div class="audio-sub">${esc(label || '')}${m.durationSec ? ` · ${fmtDuration(m.durationSec)}` : ''}</div>
-      </div>
-      ${(m.userId === S.store.userId || (S.room && S.room.myRole === 'leader')) ? `<button class="entry-del" type="button" data-action="delete-media" data-id="${esc(m.id)}" aria-label="삭제">✕</button>` : ''}
-    </div>
-    <audio controls preload="metadata" src="${esc(m.url)}"></audio>
-  </div>`;
-}
-
-/* ---------------- 12. 모달 ---------------- */
-function openModal(html, opts) {
-  opts = opts || {};
-  const root = $('#modal-root');
-  root.innerHTML = `<div class="modal-backdrop" data-close="1">
-    <div class="modal" role="dialog" aria-modal="true">${html}</div>
-  </div>`;
-  document.body.classList.add('no-scroll');
-  const backdrop = $('.modal-backdrop', root);
-  backdrop.addEventListener('click', (ev) => {
-    if (ev.target === backdrop && opts.dismissible !== false) closeModal();
-  });
-  const focusable = $('input:not([type="hidden"]), textarea', $('.modal', root));
-  if (focusable) setTimeout(() => { try { focusable.focus({ preventScroll: true }); } catch (e) {} }, 80);
-}
-function closeModal(clear) {
-  const root = $('#modal-root');
-  if (!root) return;
-  if (clear !== false) root.innerHTML = '';
-  document.body.classList.remove('no-scroll');
-  if (Rec.open) recCancel(true);
-}
-
-function openCreateModal() {
-  openModal(`
-    <div class="modal-head">
-      <div><h2>새 모임 만들기</h2><p>모임 이름과 내 이름만 있으면 바로 시작할 수 있어요.</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <form data-form="create">
-      <div class="field">
-        <label>모임 아이콘</label>
-        <div class="chips-wrap" id="emoji-row" style="display:flex;flex-wrap:wrap;gap:6px">
-          ${EMOJIS.map((e, i) => `<button type="button" class="react-btn" data-action="pick-emoji" data-emoji="${e}" aria-pressed="${i === 0}" style="font-size:17px;padding:6px 9px">${e}</button>`).join('')}
-        </div>
-        <input type="hidden" name="emoji" value="${EMOJIS[0]}">
-      </div>
-      <div class="field">
-        <label for="c-name">모임 이름 <span class="req">*</span></label>
-        <input class="input" id="c-name" name="name" maxlength="40" placeholder="예: 대방 인문고전 북클럽" required>
-      </div>
-      <div class="field">
-        <label for="c-desc">한 줄 소개 (선택)</label>
-        <input class="input" id="c-desc" name="description" maxlength="80" placeholder="예: 매주 목요일, 고전 한 권">
-      </div>
-      <div class="row">
-        <div class="field">
-          <label for="c-nick">내 이름 <span class="req">*</span></label>
-          <input class="input" id="c-nick" name="nickname" maxlength="20" placeholder="예: 지영" value="${esc(lastNickname())}" required>
-        </div>
-        <div class="field">
-          <label for="c-pin">입장 PIN (선택)</label>
-          <input class="input" id="c-pin" name="pin" inputmode="numeric" maxlength="8" placeholder="비워도 됨">
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-primary" type="submit">모임 만들기</button>
-      </div>
-      <p class="form-note">PIN을 정하면 초대 코드를 아는 사람도 PIN을 함께 알아야 들어올 수 있어요.</p>
-    </form>
-  `);
-}
-
-function openJoinModal() {
-  openModal(`
-    <div class="modal-head">
-      <div><h2>초대 코드로 들어가기</h2><p>모임장에게 받은 6자리 코드를 입력하세요.</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <form data-form="join">
-      <div class="field">
-        <label for="j-code">초대 코드 <span class="req">*</span></label>
-        <input class="input" id="j-code" name="code" maxlength="12" placeholder="예: K7M2QX" required style="letter-spacing:.18em;text-transform:uppercase;font-size:19px;text-align:center" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="j-nick">모임에서 쓸 이름 <span class="req">*</span></label>
-        <input class="input" id="j-nick" name="nickname" maxlength="20" placeholder="예: 지영" value="${esc(lastNickname())}" required>
-      </div>
-      <div class="field">
-        <label for="j-pin">PIN (있는 모임만)</label>
-        <input class="input" id="j-pin" name="pin" inputmode="numeric" maxlength="8" placeholder="없으면 비워 두세요">
-      </div>
-      <div class="modal-foot"><button class="btn btn-primary" type="submit">들어가기</button></div>
-    </form>
-  `);
-}
-
-function openSettings() {
-  const cfg = S.config;
-  openModal(`
-    <div class="modal-head">
-      <div><h2>설정</h2><p>${S.mode === 'cloud' ? 'Supabase에 연결되어 여러 기기에서 함께 보고 있어요.' : '지금은 이 기기에만 저장하고 있어요.'}</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <form data-form="settings">
-      <div class="field">
-        <label for="s-url">Supabase Project URL</label>
-        <input class="input" id="s-url" name="supabaseUrl" placeholder="https://xxxx.supabase.co" value="${esc(cfg.supabaseUrl)}" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field">
-        <label for="s-key">Supabase anon public key</label>
-        <textarea class="textarea" id="s-key" name="supabaseAnonKey" placeholder="eyJhbGciOi..." style="min-height:74px;font-size:12.5px" spellcheck="false">${esc(cfg.supabaseAnonKey)}</textarea>
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-primary" type="submit">${cfg.supabaseUrl ? '연결 저장' : '연결하기'}</button>
-        <button class="btn btn-ghost" type="button" data-action="use-local">로컬로 되돌리기</button>
-      </div>
-      <p class="form-note">연결하면 두 사람이 같은 링크로 들어왔을 때 서로의 기록이 실시간으로 보입니다. 키를 넣지 않아도 이 기기에서 모든 기능을 쓸 수 있어요. 준비 방법은 <a href="https://github.com/jsstory02/Reading-Club/blob/main/README.md" target="_blank" rel="noopener">설명서(README)</a>에 있어요.</p>
-    </form>
-
-    <hr style="border:none;border-top:1px dashed var(--line);margin:20px 0">
-
-    <h3 class="h3">내 데이터</h3>
-    <div class="btn-row">
-      <button class="btn btn-ghost btn-sm" type="button" data-action="export-data">기록 내보내기 (JSON)</button>
-      <button class="btn btn-sm btn-danger" type="button" data-action="reset-data">이 기기 기록 모두 지우기</button>
-    </div>
-    <p class="form-note">${S.mode === 'local'
-      ? '사진과 녹음은 이 브라우저의 저장소에 보관됩니다. 브라우저 기록을 지우면 함께 사라지니, 남겨야 할 기록은 내보내기로 백업해 두세요.'
-      : '클라우드에 저장된 자료는 Supabase 대시보드의 Table Editor에서 직접 관리할 수 있어요.'}</p>
-  `);
-}
-
-function openInvite(room) {
-  const r = room || S.room;
-  if (!r) return;
-  const link = inviteLink(r);
-  openModal(`
-    <div class="modal-head">
-      <div><h2>친구 초대하기</h2><p>${esc(r.name)}</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <div class="invite-card">
-      <div>
-        <span class="field-label">초대 코드</span>
-        <div class="invite-code">${esc(r.inviteCode)}</div>
-      </div>
-      <div>
-        <span class="field-label">초대 링크</span>
-        <div class="link-box">
-          <span>${esc(link)}</span>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="copy-text" data-text="${esc(link)}">복사</button>
-        </div>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-primary btn-sm" type="button" data-action="share-invite" data-link="${esc(link)}" data-name="${esc(r.name)}">링크 보내기</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-action="copy-text" data-text="${esc(r.inviteCode)}">코드만 복사</button>
-      </div>
-    </div>
-    <p class="form-note">링크를 누르면 바로 이 모임으로 들어옵니다. 상대는 이름만 적으면 참여할 수 있어요.${r.hasPin ? ' PIN이 걸려 있어 모임장에게 PIN도 받아야 합니다.' : ''}</p>
-    <p class="form-note" style="margin-top:8px">${S.mode === 'local'
-      ? '⚠️ 지금은 이 기기에만 저장되는 모드라, 다른 사람 휴대폰에서 링크를 열면 빈 모임으로 보입니다. 함께 쓰려면 설정에서 Supabase를 연결해 주세요.'
-      : ''}</p>
-  `);
-}
-
-function openRoomMenu() {
-  const r = S.room;
-  if (!r) return;
-  const isLeader = r.myRole === 'leader';
-  openModal(`
-    <div class="modal-head">
-      <div><h2>모임 메뉴</h2><p>${esc(r.name)}</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <div class="btn-row" style="flex-direction:column;align-items:stretch">
-      <button class="btn btn-ghost" type="button" data-action="open-invite">초대 링크 · 코드 보기</button>
-      <button class="btn btn-ghost" type="button" data-action="rename-me">내 이름 바꾸기</button>
-      ${isLeader ? `<button class="btn btn-ghost" type="button" data-action="rename-room">모임 이름 바꾸기</button>
-      <button class="btn btn-ghost" type="button" data-action="regenerate-code">초대 코드 새로 만들기</button>` : ''}
-      <button class="btn btn-quiet" type="button" data-action="leave-room" style="color:var(--danger)">모임에서 나가기</button>
-    </div>
-    <p class="form-note">나가면 이 기기의 내 이름으로 남긴 기록은 그대로 남고, 내 목록에서만 사라집니다.</p>
-  `);
-}
-
-/* ---------------- 13. 책 추가/수정 모달 ---------------- */
-function openBookModal(book) {
-  const editing = !!book;
-  const defaultColor = book ? book.coverColor : COVER_COLORS[(S.books.length + 3) % COVER_COLORS.length];
-  const nextSession = S.books.reduce((m, b) => Math.max(m, Number(b.sessionNo) || 0), 0) + 1;
-  openModal(`
-    <div class="modal-head">
-      <div><h2>${editing ? '책 정보 수정' : '책 올리기'}</h2><p>함께 읽은 책을 책장에 꽂아 주세요.</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <form data-form="book" data-id="${editing ? esc(book.id) : ''}">
-      <div class="field">
-        <label for="b-title">책 제목 <span class="req">*</span></label>
-        <input class="input" id="b-title" name="title" maxlength="80" required placeholder="예: 어린 왕자" value="${editing ? esc(book.title) : ''}">
-      </div>
-      <div class="row">
-        <div class="field">
-          <label for="b-author">저자</label>
-          <input class="input" id="b-author" name="author" maxlength="60" placeholder="예: 생텍쥐페리" value="${editing ? esc(book.author) : ''}">
-        </div>
-        <div class="field" style="flex:0 1 110px">
-          <label for="b-session">회차</label>
-          <input class="input" id="b-session" name="sessionNo" inputmode="numeric" maxlength="4" placeholder="${nextSession}" value="${editing && book.sessionNo ? book.sessionNo : ''}">
-        </div>
-      </div>
-      <div class="field">
-        <label for="b-date">모임 날짜</label>
-        <input class="input" id="b-date" name="meetingDate" type="date" value="${editing ? esc(book.meetingDate || '') : todayISO()}">
-      </div>
-      <div class="field">
-        <label>표지 색</label>
-        <div class="swatches" id="swatch-row">
-          ${COVER_COLORS.map((c) => `<button class="swatch" type="button" data-action="pick-color" data-color="${c}" aria-pressed="${c === defaultColor}" style="background:${c}" aria-label="표지 색 ${c}"></button>`).join('')}
-        </div>
-        <input type="hidden" name="coverColor" value="${defaultColor}">
-      </div>
-      <div class="field">
-        <label for="b-cover">표지 사진 (선택)</label>
-        <input class="input" id="b-cover" name="cover" type="file" accept="image/*" style="padding:9px">
-        <p class="hint">표지 사진을 넣으면 책장이 더 예뻐져요. 없으면 고른 색으로 표지를 만들어요.</p>
-        <div id="cover-preview"></div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-primary" type="submit">${editing ? '저장' : '책장에 꽂기'}</button>
-      </div>
-    </form>
-  `);
-}
-
-/* ---------------- 14. 사진 ---------------- */
-function pickFile(opts) {
-  opts = opts || {};
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = opts.accept || 'image/*';
-  if (opts.capture) input.setAttribute('capture', opts.capture);
-  input.style.position = 'fixed';
-  input.style.left = '-9999px';
-  document.body.appendChild(input);
-  input.addEventListener('change', async () => {
-    const file = input.files && input.files[0];
-    input.remove();
-    if (file && opts.onPick) { try { await opts.onPick(file); } catch (e) { toast(e.message || '사진을 불러오지 못했어요.'); } }
-  });
-  input.click();
-}
-
-const Photo = { blob: null, url: '', bookId: '' };
-
-async function openPhotoModal(file, bookId) {
-  toast('사진을 준비하는 중...');
-  const blob = await compressImage(file, 1600, 0.86);
-  if (Photo.url) URL.revokeObjectURL(Photo.url);
-  Photo.blob = blob;
-  Photo.url = URL.createObjectURL(blob);
-  Photo.bookId = bookId;
-  openModal(`
-    <div class="modal-head">
-      <div><h2>사진 올리기</h2><p>${esc((S.books.find((b) => b.id === bookId) || {}).title || '')}</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <form data-form="photo">
-      <div class="preview-box"><img src="${Photo.url}" alt="올릴 사진 미리보기"></div>
-      <div class="field" style="margin-top:14px">
-        <label for="p-cap">사진 설명 (선택)</label>
-        <input class="input" id="p-cap" name="caption" maxlength="80" placeholder="예: 3장 밑줄 그은 페이지">
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-primary" type="submit">사진 올리기</button>
-        <button class="btn btn-quiet" type="button" data-action="close-modal">취소</button>
-      </div>
-    </form>
-    <p class="form-note">사진은 올리기 전에 폰에서 보기 좋은 크기로 자동으로 줄여요.</p>
-  `);
-}
-
-function openLightbox(mediaId) {
-  const m = S.media.find((x) => x.id === mediaId);
-  if (!m || m.kind !== 'photo') return;
-  const root = $('#modal-root');
-  root.innerHTML = `<div class="lightbox">
-    <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    <img src="${esc(m.url)}" alt="${esc(m.caption || '사진')}">
-    <p>${esc(m.caption || '')}${m.caption ? ' · ' : ''}${esc(m.nickname)}</p>
-  </div>`;
-  document.body.classList.add('no-scroll');
-}
-
-/* ---------------- 15. 녹음기 ---------------- */
-const Rec = {
-  open: false, stream: null, mr: null, chunks: [], mime: '', startedAt: 0,
-  timer: null, raf: null, ac: null, analyser: null, data: null,
-  blob: null, url: '', bookId: '', duration: 0, maxMs: 5 * 60 * 1000,
-};
-
-function isAppleDevice() {
-  const ua = navigator.userAgent || '';
-  if (/iPhone|iPad|iPod/i.test(ua)) return true;
-  return /Macintosh/i.test(ua) && !/Chrome|Chromium|Edg|Firefox/i.test(ua);
-}
-/** 아이폰/사파리는 AAC(mp4), 그 밖(안드로이드·크롬)은 Opus(webm).
- *  아이폰은 MP4 안의 Opus를 재생하지 못하므로 녹음은 기기에 맞는 형식으로 남깁니다. */
-function pickMime() {
-  if (!window.MediaRecorder) return '';
-  const order = isAppleDevice()
-    ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
-    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
-  try {
-    for (const t of order) if (MediaRecorder.isTypeSupported(t)) return t;
-    for (const t of AUDIO_TYPES) if (MediaRecorder.isTypeSupported(t)) return t;
-  } catch (e) {}
-  return '';
-}
-
-function openRecorder(bookId) {
-  Rec.bookId = bookId;
-  Rec.open = true;
-  Rec.blob = null;
-  if (Rec.url) { URL.revokeObjectURL(Rec.url); Rec.url = ''; }
-  const book = S.books.find((b) => b.id === bookId);
-  openModal(`
-    <div class="modal-head">
-      <div><h2>목소리로 남기기</h2><p>${esc(book ? book.title : '')} · 최대 5분</p></div>
-      <button class="x-btn" type="button" data-action="close-modal" aria-label="닫기">✕</button>
-    </div>
-    <div class="rec-stage">
-      <canvas class="rec-wave" id="rec-wave"></canvas>
-      <div class="rec-time" id="rec-time">00:00</div>
-      <div class="rec-state" id="rec-state">마이크 버튼을 눌러 시작하세요</div>
-    </div>
-    <button class="mic-btn" type="button" id="mic-btn" data-rec="off" data-action="rec-toggle" aria-label="녹음 시작">●</button>
-
-    <div class="rec-preview" id="rec-preview" hidden>
-      <audio id="rec-audio" controls src=""></audio>
-      <div class="field" style="margin-top:8px">
-        <label for="rec-caption">어떤 목소리인가요? (선택)</label>
-        <input class="input" id="rec-caption" maxlength="80" placeholder="예: 마지막 장을 덮으며">
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-primary" type="button" data-action="rec-save">저장하기</button>
-        <button class="btn btn-quiet" type="button" data-action="rec-retry">다시 녹음</button>
-      </div>
-    </div>
-
-    <p class="form-note" id="rec-note">녹음은 이 브라우저 안에서만 만들어지고, 저장 버튼을 눌러야 모임에 올라갑니다.</p>
-  `);
-  const canvas = $('#rec-wave');
-  if (canvas) { canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; }
-  requestAnimationFrame(recDraw);
-}
-
-function recDraw() {
-  if (!Rec.open) return;
-  const canvas = $('#rec-wave');
-  if (!canvas) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 260;
-  const h = canvas.clientHeight || 88;
-  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-  const g = canvas.getContext('2d');
-  if (!g) return;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
-  const N = 44;
-  const live = Rec.mr && Rec.mr.state === 'recording';
-  if (live && Rec.analyser) { try { Rec.analyser.getByteFrequencyData(Rec.data); } catch (e) {} }
-  for (let i = 0; i < N; i++) {
-    let v = 0.05;
-    if (live && Rec.analyser && Rec.data) {
-      const idx = Math.floor((i / N) * Rec.data.length);
-      v = Math.max(0.04, Rec.data[idx] / 255);
+  function renderTopbar() {
+    const el = $('#topbar'); if (!el) return;
+    let right = '';
+    if (S.mode === 'local') right += '<button class="mode-pill local" data-action="open-info" type="button">이 기기 저장</button>';
+    if (S.profile) {
+      right += '<button class="me-chip" data-action="nav" data-route="shelf" type="button" aria-label="내 책장으로">' +
+        CH.avatarHtml(S.profile.animal, S.profile.equipped, 30) + '<span class="me-pts">' + num(S.profile.points) + 'P</span></button>';
     }
-    const bh = Math.max(3, v * h * 0.92);
-    const x = (i + 0.5) * (w / N);
-    g.fillStyle = live ? '#B4883C' : '#D7C9AE';
-    const y = (h - bh) / 2;
-    if (g.roundRect) { g.beginPath(); g.roundRect(x - 1.6, y, 3.2, bh, 2); g.fill(); }
-    else g.fillRect(x - 1.6, y, 3.2, bh);
-  }
-  Rec.raf = requestAnimationFrame(recDraw);
-}
-
-async function recStart() {
-  const btn = $('#mic-btn');
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast('이 브라우저에서는 녹음을 쓸 수 없어요. 최신 사파리나 크롬으로 열어 주세요.');
-    return;
-  }
-  if (!window.MediaRecorder) {
-    toast('이 브라우저는 녹음 기능(MediaRecorder)을 지원하지 않아요. 최신 사파리나 크롬으로 열어 주세요.');
-    return;
-  }
-  try {
-    Rec.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-  } catch (err) {
-    const name = (err && err.name) || '';
-    if (name === 'NotAllowedError' || name === 'SecurityError') toast('마이크 권한이 막혀 있어요. 주소창 옆 자물쇠(또는 사이트 설정)에서 마이크를 허용해 주세요.');
-    else if (name === 'NotFoundError' || name === 'OverconstrainedError') toast('이 기기에서 마이크를 찾지 못했어요.');
-    else toast('마이크를 열 수 없어요. (' + name + ')');
-    return;
+    el.innerHTML = '<a class="brand" href="#/feed" aria-label="책갈피 홈">' +
+      '<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6.5 4.5h8a1.5 1.5 0 0 1 1.5 1.5v13.5l-5.5-3.6-5.5 3.6V6a1.5 1.5 0 0 1 1.5-1.5Z" fill="#F5B65C"/><path d="M9 8.5h4.5M9 11.5h4.5" stroke="#3E3428" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+      '<span class="brand-text"><strong>책갈피</strong><small>우리 반 독서 친구들</small></span></a>' +
+      '<div class="topbar-actions">' + right + '</div>';
   }
 
-  Rec.mime = pickMime();
-  try {
-    Rec.mr = Rec.mime ? new MediaRecorder(Rec.stream, { mimeType: Rec.mime }) : new MediaRecorder(Rec.stream);
-  } catch (e) {
-    try { Rec.mr = new MediaRecorder(Rec.stream); Rec.mime = Rec.mr.mimeType || ''; }
-    catch (e2) { toast('녹음을 시작하지 못했어요.'); recCleanup(); return; }
+  function renderNav() {
+    const el = $('#nav'); if (!el) return;
+    const r = S.view;
+    if (!S.profile && r !== 'teacher') { el.innerHTML = ''; el.style.display = 'none'; return; }
+    el.style.display = '';
+    const active = navFor(r);
+    el.innerHTML = TABS.map(function (t) {
+      const on = t.id === active;
+      const mid = t.id === 'write';
+      return '<button type="button" class="nav-btn' + (on ? ' on' : '') + (mid ? ' mid' : '') + '" data-action="nav" data-route="' + t.id + '"' + (on ? ' aria-current="page"' : '') + '>' +
+        '<span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t.icon + '</svg></span>' +
+        '<span class="nav-tx">' + t.label + '</span>' + (t.id === 'shelf' && S.newCount > 0 ? '<span class="nav-dot">' + S.newCount + '</span>' : '') + '</button>';
+    }).join('');
   }
 
-  Rec.chunks = [];
-  Rec.mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) Rec.chunks.push(ev.data); };
-  Rec.mr.onstop = () => recFinish();
-  Rec.mr.onerror = () => { toast('녹음 중 문제가 생겼어요.'); };
+  /* ==========================================================
+     공통 조각들
+     ========================================================== */
+  function avatar(animal, equipped, size) { return CH.avatarHtml(animal || 'cat', equipped || {}, size || 44); }
+  function levelChip(level) { const lv = C.LEVELS[level] || C.LEVELS.elementary; return '<span class="chip chip-level lv-' + esc(level) + '">' + lv.label + '</span>'; }
+  function teacherChip(name) { return name ? '<span class="chip chip-teacher">' + esc(name) + ' 쌤</span>' : ''; }
+  function ptsChip(v) { return '<span class="chip chip-pts">+' + num(v) + 'P</span>'; }
+  function chip(text, cls) { return '<span class="chip ' + (cls || '') + '">' + esc(text) + '</span>'; }
 
-  try {
-    Rec.ac = new (window.AudioContext || window.webkitAudioContext)();
-    const src = Rec.ac.createMediaStreamSource(Rec.stream);
-    Rec.analyser = Rec.ac.createAnalyser();
-    Rec.analyser.fftSize = 1024;
-    Rec.analyser.smoothingTimeConstant = 0.75;
-    Rec.data = new Uint8Array(Rec.analyser.frequencyBinCount);
-    src.connect(Rec.analyser);
-  } catch (e) { Rec.analyser = null; }
-
-  Rec.startedAt = Date.now();
-  try { Rec.mr.start(250); } catch (e) { toast('녹음을 시작하지 못했어요.'); recCleanup(); return; }
-
-  if (btn) { btn.dataset.rec = 'on'; btn.textContent = '■'; btn.setAttribute('aria-label', '녹음 중지'); }
-  const state = $('#rec-state');
-  if (state) state.textContent = '녹음 중... 다시 누르면 멈춰요';
-  Rec.timer = setInterval(() => {
-    const el = $('#rec-time');
-    const sec = (Date.now() - Rec.startedAt) / 1000;
-    if (el) el.textContent = fmtDuration(sec);
-    if (sec * 1000 >= Rec.maxMs) { toast('5분이 되어 자동으로 멈췄어요.'); recStop(); }
-  }, 200);
-}
-
-function recStop() {
-  if (!Rec.mr) return;
-  try { Rec.mr.stop(); } catch (e) {}
-}
-
-function recFinish() {
-  clearInterval(Rec.timer);
-  Rec.timer = null;
-  Rec.duration = (Date.now() - Rec.startedAt) / 1000;
-  if (Rec.stream) { Rec.stream.getTracks().forEach((t) => t.stop()); Rec.stream = null; }
-  if (Rec.ac) { try { Rec.ac.close(); } catch (e) {} Rec.ac = null; }
-
-  const btn = $('#mic-btn');
-  if (btn) { btn.dataset.rec = 'off'; btn.textContent = '●'; btn.setAttribute('aria-label', '다시 녹음'); }
-  const state = $('#rec-state');
-  if (state) state.textContent = '녹음이 끝났어요. 들어 보고 저장하세요.';
-
-  const type = (Rec.mr && Rec.mr.mimeType) || Rec.mime || 'audio/webm';
-  const blob = new Blob(Rec.chunks, { type });
-  Rec.chunks = [];
-  if (!blob.size) { toast('녹음된 소리가 없어요. 마이크를 확인하고 다시 시도해 주세요.'); return; }
-  Rec.blob = blob;
-  if (Rec.url) URL.revokeObjectURL(Rec.url);
-  Rec.url = URL.createObjectURL(blob);
-
-  const preview = $('#rec-preview');
-  if (preview) preview.hidden = false;
-  const audio = $('#rec-audio');
-  if (audio) { audio.src = Rec.url; }
-  const time = $('#rec-time');
-  if (time) time.textContent = fmtDuration(Rec.duration);
-  const note = $('#rec-note');
-  if (note) note.textContent = `녹음 길이 ${fmtDuration(Rec.duration)} · 저장하면 모임원 모두 들을 수 있어요.`;
-}
-
-function recCleanup() {
-  clearInterval(Rec.timer);
-  Rec.timer = null;
-  if (Rec.raf) { cancelAnimationFrame(Rec.raf); Rec.raf = null; }
-  if (Rec.stream) { Rec.stream.getTracks().forEach((t) => t.stop()); Rec.stream = null; }
-  if (Rec.ac) { try { Rec.ac.close(); } catch (e) {} Rec.ac = null; }
-  Rec.analyser = null;
-}
-
-function recCancel(keepModal) {
-  try { if (Rec.mr && Rec.mr.state !== 'inactive') Rec.mr.stop(); } catch (e) {}
-  recCleanup();
-  Rec.mr = null;
-  Rec.open = false;
-  Rec.chunks = [];
-  if (Rec.url) { URL.revokeObjectURL(Rec.url); Rec.url = ''; }
-  if (!keepModal) Rec.blob = null;
-}
-
-async function recSave() {
-  if (!Rec.blob) { toast('먼저 녹음해 주세요.'); return; }
-  const captionEl = $('#rec-caption');
-  const caption = captionEl ? captionEl.value : '';
-  const blob = Rec.blob;
-  const duration = Rec.duration;
-  const bookId = Rec.bookId;
-  const btn = $('[data-action="rec-save"]');
-  if (btn) { btn.disabled = true; btn.textContent = '올리는 중...'; }
-  try {
-    await S.store.addMedia({ roomId: S.roomId, bookId, kind: 'audio', blob, caption, durationSec: duration });
-    closeModal();
-    Rec.open = false;
-    Rec.blob = null;
-    toast('목소리를 저장했어요 🎙️');
-    await refreshRoom();
-  } catch (err) {
-    toast(err.message || '저장하지 못했어요.');
-    if (btn) { btn.disabled = false; btn.textContent = '저장하기'; }
+  function bookCover(coverUrl, coverColor, title, w, h) {
+    const style = 'width:' + w + 'px;height:' + h + 'px;';
+    const color = /^#[0-9a-fA-F]{3,8}$/.test(String(coverColor || '')) ? coverColor : colorForTitle(title);
+    let inner = '<span class="cf-fallback" style="background:' + color + '"><span class="cf-title">' + esc(title) + '</span></span>';
+    if (coverUrlOk(coverUrl)) inner = '<img src="' + esc(coverUrl) + '" alt="" loading="lazy" onerror="this.remove()">' + inner;
+    return '<span class="book-cover" style="' + style + '">' + inner + '</span>';
   }
-}
 
-/* ---------------- 16. 데이터 불러오기 ---------------- */
-async function loadHome() {
-  S.myRooms = await S.store.myRooms();
-}
-
-async function loadRoomData(roomId) {
-  const room = await S.store.getRoom(roomId);
-  const [members, books, entries, reactions, media] = await Promise.all([
-    S.store.listMembers(roomId),
-    S.store.listBooks(roomId),
-    S.store.listEntries(roomId),
-    S.store.listReactions(roomId),
-    S.store.listMedia(roomId),
-  ]);
-  S.room = room;
-  S.roomId = roomId;
-  S.members = members;
-  S.books = books;
-  S.entries = entries;
-  S.reactions = reactions;
-  S.media = media;
-}
-
-let refreshTimer = null;
-function scheduleRefresh() {
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => { refreshRoom({ quiet: true }).catch(() => {}); }, 400);
-}
-
-async function refreshRoom(opts) {
-  opts = opts || {};
-  if (!S.roomId) return;
-  const y = opts.quiet ? window.scrollY : window.scrollY;
-  try {
-    await loadRoomData(S.roomId);
-    render();
-    if (opts.quiet) window.scrollTo(0, y);
-  } catch (err) {
-    if (!opts.quiet) toast(err.message || '모임을 불러오지 못했어요.');
+  function reviewBlock(e, lines, ctx) {
+    const expanded = !!S.ui.expandedReviews[e.id];
+    const long = (e.review || '').length > 140;
+    return '<div class="review-block"><div class="quote-label">읽은 후 소감</div>' +
+      '<p class="review-text' + (lines && !expanded ? ' clamp' + lines : '') + '">' + esc(e.review).replace(/\n/g, '<br>') + '</p>' +
+      (lines && long ? '<button type="button" class="link-btn more-btn" data-action="toggle-review" data-id="' + e.id + '">' + (expanded ? '접기' : '더 보기') + '</button>' : '') + '</div>';
   }
-}
+  function sentenceBlock(e) {
+    if (!e.sentence) return '';
+    return '<div class="sentence-block"><div class="quote-label">기억에 남는 문장</div><p class="sentence-text">“' + esc(e.sentence) + '”</p></div>';
+  }
+  function teacherCommentBlock(e) {
+    if (!e.teacherComment) return '';
+    return '<div class="tcomment"><div class="tcomment-head"><span class="tcomment-badge">💛 선생님 코멘트</span><span class="tcomment-by">' + esc(e.teacherCommentBy) + ' 쌤</span><span class="tcm-time">' + timeAgo(e.teacherCommentAt) + '</span></div><p>' + esc(e.teacherComment) + '</p></div>';
+  }
+  function isNewTs(iso) { return iso && new Date(iso).getTime() > (S.seen.ts || 0); }
 
-/* ---------------- 17. 라우팅 ---------------- */
-async function route() {
-  const raw = location.hash.replace(/^#/, '');
-  const parts = raw.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
-  closeModal();
-  Rec.open = false;
-
-  try {
-    if (parts[0] === 'join' && parts[1]) {
-      S.view = 'join';
-      S.joinCode = String(parts[1]).toUpperCase();
-      S.joinPreview = null;
-      try { S.joinPreview = await S.store.peekRoom(S.joinCode); } catch (e) {}
-      render();
-      window.scrollTo(0, 0);
-      return;
+  function entryCardHtml(e, opts) {
+    opts = opts || {};
+    const me = S.profile;
+    const mine = e.userId === me.userId;
+    const a = e.who || {};
+    const commentsOpen = S.ui.expandedComments[e.id] !== undefined ? S.ui.expandedComments[e.id] : (e.comments.length > 0);
+    const newCmt = mine && (e.comments.some(function (c) { return c.userId !== me.userId && isNewTs(c.createdAt); }) || isNewTs(e.teacherCommentAt));
+    let html = '<article class="entry card' + (mine ? ' mine' : '') + (e.status === 'rejected' ? ' rejected' : '') + '" data-entry="' + e.id + '">';
+    html += '<header class="entry-head">' + avatar(a.animal, a.equipped, 44) +
+      '<div class="who"><div class="who-line"><strong class="who-name">' + esc(a.nickname) + '</strong>' + levelChip(a.level) + teacherChip(a.teacherName) + '</div>' +
+      '<div class="who-time">' + timeAgo(e.createdAt) + (newCmt ? '<span class="new-badge">새 소식</span>' : '') + '</div></div>' +
+      (e.status === 'active' ? ptsChip(e.pointsAwarded) : '<span class="chip chip-rejected">반려됨</span>') + '</header>';
+    if (e.status === 'rejected') {
+      html += '<div class="reject-note">⚠️ 선생님 확인에서 반려됐어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + ' <span class="reject-pts">-' + num(e.pointsAwarded) + 'P</span></div>';
     }
-    if (parts[0] === 'r' && parts[1]) {
-      const roomId = parts[1];
-      if (S.store && S.store.unsubscribe) S.store.unsubscribe();
-      S.view = 'room';
-      S.tab = S.tab || 'shelf';
-      await loadRoomData(roomId);
-      if (S.store.subscribe) S.store.subscribe(roomId, scheduleRefresh);
-      if (parts[2] === 'book' && parts[3]) {
-        S.bookId = parts[3];
-        S.view = 'book';
+    html += '<div class="book-row">' + bookCover(e.coverUrl, e.coverColor, e.title, 56, 78) +
+      '<div class="book-meta"><div class="book-title">' + esc(e.title) + '</div>' + (e.author ? '<div class="book-author">' + esc(e.author) + '</div>' : '') +
+      '<div class="book-date">' + fmtDate(e.createdAt) + ' · ' + e.charCount + '자</div></div></div>';
+    html += sentenceBlock(e);
+    html += reviewBlock(e, 6, opts.ctx);
+    html += teacherCommentBlock(e);
+    if (e.status === 'active') {
+      html += '<div class="entry-foot"><div class="reacts">' + C.REACTIONS.map(function (em) {
+        const cnt = e.reactions.filter(function (r) { return r.emoji === em; }).length;
+        const on = e.reactions.some(function (r) { return r.userId === me.userId && r.emoji === em; });
+        return '<button type="button" class="react-btn' + (on ? ' on' : '') + '" data-action="react" data-entry="' + e.id + '" data-emoji="' + em + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="em">' + em + '</span><span class="rc">' + cnt + '</span></button>';
+      }).join('') + '</div>' +
+        '<button type="button" class="cmt-toggle' + (commentsOpen ? ' on' : '') + '" data-action="toggle-comments" data-id="' + e.id + '">💬 ' + (e.comments.length ? '댓글 ' + e.comments.length : '댓글 달기') + '</button></div>';
+      html += '<div class="comments' + (commentsOpen ? '' : ' hidden') + '">';
+      if (e.comments.length) {
+        html += '<div class="comment-list">' + e.comments.map(function (c) {
+          return '<div class="comment' + (c.userId === me.userId ? ' my-cmt' : '') + '">' + avatar(c.author.animal, c.author.equipped, 28) +
+            '<div class="c-body-wrap"><div class="c-meta"><strong>' + esc(c.author.nickname) + '</strong>' + levelChip(c.author.level) + '<span class="c-time">' + timeAgo(c.createdAt) + '</span></div><p class="c-body">' + esc(c.body) + '</p></div></div>';
+        }).join('') + '</div>';
       }
-      render();
-      window.scrollTo(0, 0);
-      return;
+      if (mine) {
+        html += '<p class="cmt-note">내 인증 글에는 친구들이 댓글을 달아 줘요.</p>';
+      } else {
+        const draft = S.ui.commentDrafts[e.id] || '';
+        html += '<div class="cmt-form"><input type="text" class="cmt-input" data-comment-input="' + e.id + '" maxlength="' + C.COMMENT_MAX + '" placeholder="' + esc(a.nickname) + '에게 응원의 한마디! (+5P)" value="' + esc(draft) + '" enterkeyhint="send" aria-label="댓글 입력"><button type="button" class="btn btn-small btn-primary cmt-send" data-action="send-comment" data-entry="' + e.id + '">등록</button></div>';
+      }
+      html += '</div>';
+    } else if (e.comments.length) {
+      html += '<div class="comments"><div class="comment-list">' + e.comments.map(function (c) {
+        return '<div class="comment">' + avatar(c.author.animal, c.author.equipped, 28) + '<div class="c-body-wrap"><div class="c-meta"><strong>' + esc(c.author.nickname) + '</strong><span class="c-time">' + timeAgo(c.createdAt) + '</span></div><p class="c-body">' + esc(c.body) + '</p></div></div>';
+      }).join('') + '</div></div>';
     }
-    S.view = 'home';
-    S.room = null;
-    S.roomId = '';
-    if (S.store && S.store.unsubscribe) S.store.unsubscribe();
-    await loadHome();
-    render();
-    window.scrollTo(0, 0);
-  } catch (err) {
-    renderFatal(err);
+    html += '</article>';
+    return html;
   }
-}
 
-function renderFatal(err) {
-  const app = $('#app');
-  const msg = (err && err.message) || '알 수 없는 문제가 생겼어요.';
-  app.innerHTML = `<section class="card card-pad" style="max-width:520px;margin:40px auto;text-align:center">
-    <div class="empty-art">🕯️</div>
-    <h2 class="h2" style="margin-bottom:8px">모임을 열 수 없어요</h2>
-    <p class="muted small" style="margin:0 0 18px">${esc(msg)}</p>
-    <button class="btn btn-primary" type="button" data-action="go-home">처음으로 돌아가기</button>
-  </section>`;
-  updateModeChip();
-}
-
-/* ---------------- 18. 동작 처리 ---------------- */
-function inviteLink(room) {
-  const base = location.origin + location.pathname;
-  return `${base}#/join/${room.inviteCode}`;
-}
-
-async function copyText(text, okMsg) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
-    else {
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
-    toast(okMsg || '복사했어요');
-  } catch (e) { toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요.'); }
-}
-
-async function submitCreate(form) {
-  const name = fv(form, 'name');
-  const nickname = fv(form, 'nickname');
-  if (!name) throw new Error('모임 이름을 적어 주세요.');
-  if (!nickname) throw new Error('내 이름을 적어 주세요.');
-  const emojiEl = form.elements.namedItem('emoji');
-  const room = await S.store.createRoom({
-    name, description: fv(form, 'description'),
-    emoji: emojiEl ? emojiEl.value : '📚',
-    nickname, pin: fv(form, 'pin'),
-  });
-  rememberNickname(nickname);
-  closeModal();
-  S.pendingInvite = room;
-  S.tab = 'shelf';
-  location.hash = `#/r/${room.id}`;
-  toast('모임이 만들어졌어요. 초대 링크를 보내 보세요!');
-}
-
-async function submitJoin(form) {
-  const code = fv(form, 'code') || form.dataset.code || S.joinCode;
-  const nickname = fv(form, 'nickname');
-  if (!code) throw new Error('초대 코드를 입력해 주세요.');
-  if (!nickname) throw new Error('모임에서 쓸 이름을 적어 주세요.');
-  const room = await S.store.joinRoom({ code, nickname, pin: fv(form, 'pin') });
-  rememberNickname(nickname);
-  closeModal();
-  S.tab = 'shelf';
-  toast(`${room.name}에 들어왔어요`);
-  location.hash = `#/r/${room.id}`;
-}
-
-async function submitBook(form) {
-  const title = fv(form, 'title');
-  if (!title) throw new Error('책 제목을 적어 주세요.');
-  const id = form.dataset.id;
-  const colorEl = form.elements.namedItem('coverColor');
-  const fileEl = form.elements.namedItem('cover');
-  const file = fileEl && fileEl.files ? fileEl.files[0] : null;
-  let coverUrl;
-  if (file) coverUrl = await S.store.uploadCover(S.roomId, file);
-  const payload = {
-    title, author: fv(form, 'author'),
-    sessionNo: fv(form, 'sessionNo'),
-    meetingDate: fv(form, 'meetingDate'),
-    coverColor: colorEl ? colorEl.value : COVER_COLORS[0],
-  };
-  if (coverUrl) payload.coverUrl = coverUrl;
-  if (id) {
-    await S.store.updateBook(id, payload);
-    toast('책 정보를 고쳤어요');
-  } else {
-    const book = await S.store.addBook(S.roomId, payload);
-    toast('책장에 꽂았어요 📚');
-    closeModal();
-    location.hash = `#/r/${S.roomId}/book/${book.id}`;
-    return;
+  function emptyState(emoji, title, sub, btnLabel, action, route) {
+    return '<div class="empty card"><div class="empty-emoji">' + emoji + '</div><h3>' + esc(title) + '</h3><p>' + esc(sub) + '</p>' +
+      (btnLabel ? '<button type="button" class="btn btn-primary" data-action="' + action + '" data-route="' + (route || '') + '">' + esc(btnLabel) + '</button>' : '') + '</div>';
   }
-  closeModal();
-  await refreshRoom();
-}
 
-async function submitEntry(form) {
-  const sentence = fv(form, 'sentence');
-  if (!sentence) throw new Error('기억에 남은 한 문장을 적어 주세요.');
-  const btn = form.querySelector('button[type="submit"]');
-  if (btn) { btn.disabled = true; btn.textContent = '남기는 중...'; }
-  try {
-    await S.store.addEntry({ roomId: S.roomId, bookId: S.bookId, sentence, thought: fv(form, 'thought'), page: fv(form, 'page') });
-    S.entryDraft = null;
-    try { form.reset(); } catch (e) {}
-    toast('한 문장을 남겼어요 ✨');
-    await refreshRoom({ quiet: true });
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '기록 남기기'; }
-  }
-}
-
-async function submitPhoto(form) {
-  if (!Photo.blob) throw new Error('사진이 없어요. 다시 골라 주세요.');
-  const btn = form.querySelector('button[type="submit"]');
-  if (btn) { btn.disabled = true; btn.textContent = '올리는 중...'; }
-  try {
-    await S.store.addMedia({ roomId: S.roomId, bookId: Photo.bookId, kind: 'photo', blob: Photo.blob, caption: fv(form, 'caption') });
-    closeModal();
-    Photo.blob = null;
-    toast('사진을 올렸어요 📷');
-    await refreshRoom();
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '사진 올리기'; }
-  }
-}
-
-async function submitSettings(form) {
-  const url = fv(form, 'supabaseUrl');
-  const key = fv(form, 'supabaseAnonKey');
-  if (!url || !key) throw new Error('URL과 anon key를 모두 넣어 주세요.');
-  if (!/^https?:\/\//.test(url)) throw new Error('URL은 https://로 시작해야 해요.');
-  saveConfig({ supabaseUrl: url, supabaseAnonKey: key });
-  toast('저장했어요. 연결을 확인합니다...');
-  setTimeout(() => location.reload(), 700);
-}
-
-async function deleteEntry(id) {
-  if (!confirm('이 한 문장과 소감을 지울까요? 되돌릴 수 없어요.')) return;
-  await S.store.deleteEntry(id);
-  toast('기록을 지웠어요');
-  await refreshRoom({ quiet: true });
-}
-
-async function deleteBook(id) {
-  const book = S.books.find((b) => b.id === id);
-  if (!book) return;
-  if (!confirm(`'${book.title}'과(와) 함께 쌓인 기록·사진·녹음이 모두 지워집니다. 계속할까요?`)) return;
-  await S.store.deleteBook(id);
-  toast('책을 지웠어요');
-  location.hash = `#/r/${S.roomId}`;
-}
-
-async function deleteMedia(id) {
-  if (!confirm('이 파일을 지울까요?')) return;
-  await S.store.deleteMedia(id);
-  toast('지웠어요');
-  await refreshRoom({ quiet: true });
-}
-
-async function leaveRoom() {
-  if (!confirm('이 모임에서 나갈까요? 내 목록에서 사라집니다.')) return;
-  await S.store.leaveRoom(S.roomId);
-  closeModal();
-  toast('모임에서 나왔어요');
-  location.hash = '#/';
-}
-
-async function createSample() {
-  const store = S.store;
-  if (store.mode !== 'local') return;
-  const room = await store.createRoom({
-    name: '대방 인문고전 북클럽', description: '매주 목요일, 고전 한 권', emoji: '📖', nickname: '이지쌤', pin: '',
-  });
-  const b1 = await store.addBook(room.id, {
-    title: '탈무드', author: '마빈 토케이어', coverColor: '#22304F', sessionNo: 1,
-    meetingDate: '2027-01-07', note: '1월의 책', coverUrl: '',
-  });
-  const b2 = await store.addBook(room.id, {
-    title: '어린 왕자', author: '생텍쥐페리', coverColor: '#B4813A', sessionNo: 2,
-    meetingDate: '2027-01-14', note: '', coverUrl: '',
-  });
-  await store.addEntry({ roomId: room.id, bookId: b1.id, sentence: '질문은 대답보다 오래 남는다.', thought: '아이들이 "왜요?"를 멈추지 않던 순간이 떠올랐다. 다음 시간엔 답을 서두르지 말고 질문을 더 오래 들여다봐야겠다.', page: 'p. 42' });
-  await store.addEntry({ roomId: room.id, bookId: b1.id, sentence: '배운 것을 잊지 않는 가장 좋은 방법은 그것을 가르치는 것이다.', thought: '수업 끝에 아이가 친구에게 설명해 주는 모습을 보며, 오늘 수업은 성공했다고 생각했다.', page: '' });
-  await store.addEntry({ roomId: room.id, bookId: b2.id, sentence: '가장 중요한 것은 눈에 보이지 않아.', thought: '매일 보는 아이들의 마음도 눈에 보이지 않는 곳에 있다. 조금 더 천천히 들여다보기.', page: 'p. 88' });
-  toast('예시 모임을 만들었어요. 자유롭게 고쳐 보세요.');
-  S.tab = 'shelf';
-  location.hash = `#/r/${room.id}`;
-}
-
-/* ---------------- 19. 이벤트 ---------------- */
-const clickActions = {
-  'go-home': () => { location.hash = '#/'; },
-  'open-room': (el) => { location.hash = `#/r/${el.dataset.id || S.roomId}`; },
-  'open-book': (el) => { location.hash = `#/r/${S.roomId}/book/${el.dataset.id}`; },
-  'open-create': () => openCreateModal(),
-  'open-join': () => { openJoinModal(); },
-  'open-settings': () => openSettings(),
-  'close-modal': () => closeModal(),
-  'open-invite': () => openInvite(),
-  'open-room-menu': () => openRoomMenu(),
-  'open-add-book': (el) => openBookModal(el.dataset.id ? S.books.find((b) => b.id === el.dataset.id) : null),
-  'room-tab': (el) => { S.tab = el.dataset.tab || 'shelf'; render(); },
-  'pick-emoji': (el) => {
-    const form = el.closest('form');
-    const hidden = form ? form.elements.namedItem('emoji') : null;
-    if (hidden) hidden.value = el.dataset.emoji;
-    $$('#emoji-row .react-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
-  },
-  'pick-color': (el) => {
-    const form = el.closest('form');
-    const hidden = form ? form.elements.namedItem('coverColor') : null;
-    if (hidden) hidden.value = el.dataset.color;
-    $$('#swatch-row .swatch').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
-  },
-  'create-sample': () => createSample().catch((e) => toast(e.message)),
-  'copy-text': (el) => copyText(el.dataset.text || ''),
-  'share-invite': async (el) => {
-    const link = el.dataset.link;
-    const name = el.dataset.name || '독서모임';
-    if (navigator.share) {
-      try { await navigator.share({ title: `${name} 초대`, text: `${name}에서 함께 읽어요. 아래 링크로 들어오세요!`, url: link }); return; }
-      catch (e) { if (e && e.name === 'AbortError') return; }
-    }
-    copyText(link, '초대 링크를 복사했어요. 붙여넣기 해 주세요.');
-  },
-  'switch-local': () => { saveConfig({ supabaseUrl: '', supabaseAnonKey: '', localOnly: true }); location.reload(); },
-  'use-local': () => {
-    saveConfig({ supabaseUrl: '', supabaseAnonKey: '', localOnly: true });
-    toast('로컬 모드로 되돌립니다...');
-    setTimeout(() => location.reload(), 500);
-  },
-  'export-data': async () => {
-    try {
-      const data = await S.store.exportData();
-      download(`책갈피-내보내기-${todayISO()}.json`, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-      toast('내보냈어요. 다운로드 폴더를 확인해 주세요.');
-    } catch (e) { toast(e.message); }
-  },
-  'reset-data': async () => {
-    if (!confirm('이 기기에 저장된 모임·책·기록·사진·녹음을 모두 지울까요? 되돌릴 수 없어요.')) return;
-    if (!confirm('정말로 모두 지웁니다. 한 번 더 확인해 주세요.')) return;
-    try {
-      await S.store.resetAll();
-      toast('모두 지웠어요');
-      location.hash = '#/';
-      location.reload();
-    } catch (e) { toast(e.message); }
-  },
-  'rename-me': async () => {
-    const cur = S.room ? S.room.myNickname : lastNickname();
-    const next = prompt('모임에서 쓸 이름을 적어 주세요.', cur || '');
-    if (next == null) return;
-    const name = next.trim();
-    if (!name) return;
-    await S.store.renameMe(S.roomId, name);
-    rememberNickname(name);
-    closeModal();
-    toast('이름을 바꿨어요');
-    await refreshRoom({ quiet: true });
-  },
-  'rename-room': async () => {
-    const next = prompt('모임 이름을 적어 주세요.', S.room ? S.room.name : '');
-    if (next == null) return;
-    const name = next.trim();
-    if (!name) return;
-    await S.store.updateRoom(S.roomId, { name });
-    closeModal();
-    toast('모임 이름을 바꿨어요');
-    await refreshRoom({ quiet: true });
-  },
-  'regenerate-code': async () => {
-    if (!confirm('새 초대 코드를 만들까요? 이전 코드로는 들어올 수 없게 됩니다.')) return;
-    const code = await S.store.regenerateCode(S.roomId);
-    await refreshRoom({ quiet: true });
-    toast('새 코드: ' + code);
-    openInvite();
-  },
-  'leave-room': () => leaveRoom().catch((e) => toast(e.message)),
-  'react': async (el) => {
-    el.disabled = true;
-    try {
-      await S.store.toggleReaction(el.dataset.entry, el.dataset.emoji);
-      await refreshRoom({ quiet: true });
-    } catch (e) { toast(e.message); el.disabled = false; }
-  },
-  'delete-entry': (el) => deleteEntry(el.dataset.id).catch((e) => toast(e.message)),
-  'delete-book': (el) => deleteBook(el.dataset.id).catch((e) => toast(e.message)),
-  'delete-media': (el) => deleteMedia(el.dataset.id).catch((e) => toast(e.message)),
-  'photo-camera': (el) => pickFile({ capture: 'environment', onPick: (f) => openPhotoModal(f, el.dataset.book) }),
-  'photo-album': (el) => pickFile({ onPick: (f) => openPhotoModal(f, el.dataset.book) }),
-  'open-photo': (el) => openLightbox(el.dataset.id),
-  'open-recorder': (el) => openRecorder(el.dataset.book),
-  'rec-toggle': () => {
-    if (Rec.mr && Rec.mr.state === 'recording') recStop();
-    else recStart();
-  },
-  'rec-retry': () => {
-    const preview = $('#rec-preview');
-    if (preview) preview.hidden = true;
-    const time = $('#rec-time');
-    if (time) time.textContent = '00:00';
-    const state = $('#rec-state');
-    if (state) state.textContent = '마이크 버튼을 눌러 시작하세요';
-    Rec.blob = null;
-    if (Rec.url) { URL.revokeObjectURL(Rec.url); Rec.url = ''; }
-  },
-  'rec-save': () => recSave().catch((e) => toast(e.message)),
-};
-
-document.addEventListener('click', (ev) => {
-  const el = ev.target.closest('[data-action]');
-  if (!el) return;
-  const action = el.dataset.action;
-  const handler = clickActions[action];
-  if (!handler) return;
-  if (el.tagName === 'A') return; /* 링크는 기본 동작 유지 */
-  ev.preventDefault();
-  try {
-    const out = handler(el);
-    if (out && out.catch) out.catch((err) => toast(err.message || '문제가 생겼어요.'));
-  } catch (err) {
-    toast(err.message || '문제가 생겼어요.');
-  }
-});
-
-document.addEventListener('submit', async (ev) => {
-  const form = ev.target.closest('form[data-form]');
-  if (!form) return;
-  ev.preventDefault();
-  const kind = form.dataset.form;
-  try {
-    if (kind === 'create') await submitCreate(form);
-    else if (kind === 'join') await submitJoin(form);
-    else if (kind === 'book') await submitBook(form);
-    else if (kind === 'entry') await submitEntry(form);
-    else if (kind === 'photo') await submitPhoto(form);
-    else if (kind === 'settings') await submitSettings(form);
-  } catch (err) {
-    toast(err.message || '문제가 생겼어요.');
-  }
-});
-
-document.addEventListener('change', (ev) => {
-  const el = ev.target;
-  if (el && el.matches('input[data-preview], input[name="cover"]')) {
-    const file = el.files && el.files[0];
-    const box = $('#cover-preview');
-    if (!box) return;
-    if (!file) { box.innerHTML = ''; return; }
-    const url = URL.createObjectURL(file);
-    box.innerHTML = `<div class="preview-box" style="margin-top:10px"><img src="${url}" alt="표지 미리보기"></div>`;
-    setTimeout(() => URL.revokeObjectURL(url), 20000);
-  }
-});
-
-document.addEventListener('error', (ev) => {
-  const el = ev.target;
-  if (!el || el.tagName !== 'AUDIO' || el.dataset.failed) return;
-  el.dataset.failed = '1';
-  const box = el.closest('.audio-tile');
-  if (!box || box.querySelector('.audio-fallback')) return;
-  const src = el.getAttribute('src') || '';
-  const p = document.createElement('p');
-  p.className = 'audio-fallback';
-  p.innerHTML = `이 기기에서 이 녹음을 바로 재생하지 못했어요. <a href="${esc(src)}" target="_blank" rel="noopener" download>파일로 저장해 듣기</a>`;
-  box.appendChild(p);
-}, true);
-
-document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape') {
-    const root = $('#modal-root');
-    if (root && root.innerHTML.trim()) closeModal();
-  }
-});
-
-/* 다른 탭에서 기록이 바뀌면 새로 고침 (로컬 모드) */
-window.addEventListener('storage', (ev) => {
-  if (S.mode !== 'local') return;
-  if (ev.key === DB_KEY) {
-    if (S.view === 'home') loadHome().then(render).catch(() => {});
-    else scheduleRefresh();
-  }
-  if (ev.key === MYROOMS_KEY && S.view === 'home') loadHome().then(render).catch(() => {});
-});
-
-window.addEventListener('beforeunload', () => { if (Rec.open) recCancel(true); });
-
-/* ---------------- 20. 시작 ---------------- */
-async function boot() {
-  try {
-    await initStore();
-  } catch (err) {
+  /* ==========================================================
+     온보딩 (프로필 만들기)
+     ========================================================== */
+  function renderOnboard() {
+    const o = S.onb;
     const app = $('#app');
-    app.innerHTML = `<section class="card card-pad" style="margin:40px auto;max-width:520px;text-align:center">
-      <div class="empty-art">🕯️</div>
-      <h2 class="h2">앱을 열지 못했어요</h2>
-      <p class="muted small">${esc(err.message || '')}</p>
-      <button class="btn btn-primary" type="button" onclick="location.reload()">다시 열기</button>
-    </section>`;
-    return;
+    app.innerHTML = '<section class="onboard">' +
+      '<div class="onb-hero"><div class="onb-av">' + CH.avatarSvg(o.animal, { bg: 'bg_butter' }) + '</div>' +
+      '<h1>책갈피</h1><p>읽은 책을 기록하고<br>동물 친구를 꾸며 보세요!</p></div>' +
+      '<div class="card onb-card">' +
+      '<label class="f-label" for="onb-nick">내 이름 (별명)</label><input id="onb-nick" class="f-input" maxlength="10" placeholder="예: 서우" value="' + esc(o.nickname) + '" autocomplete="off">' +
+      '<label class="f-label">학교</label><div class="seg seg2" role="group"><button type="button" class="seg-btn' + (o.level === 'elementary' ? ' on' : '') + '" data-action="onb-level" data-v="elementary">초등학교</button><button type="button" class="seg-btn' + (o.level === 'middle' ? ' on' : '') + '" data-action="onb-level" data-v="middle">중학교</button></div>' +
+      '<label class="f-label" for="onb-teacher">담당 선생님 <span class="opt">(선택)</span></label><select id="onb-teacher" class="f-input f-select">' + teacherOptions(o.teacherName, true) + '</select>' +
+      '<label class="f-label">함께할 동물 친구 <span class="opt">(언제든 무료로 바꿀 수 있어요)</span></label>' +
+      '<div class="animal-grid onb-animals">' + CH.ANIMALS.map(function (a) {
+        const on = o.animal === a.id;
+        return '<button type="button" class="animal-btn' + (on ? ' on' : '') + '" data-action="onb-animal" data-id="' + a.id + '" aria-pressed="' + on + '">' + avatar(a.id, {}, 54) + '<span>' + a.name + '</span></button>';
+      }).join('') + '</div>' +
+      (o.err ? '<p class="form-err">' + esc(o.err) + '</p>' : '') +
+      '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="onb-submit"' + (o.busy ? ' disabled' : '') + '>' + (o.busy ? '만드는 중…' : '책갈피 시작하기') + '</button>' +
+      '<p class="onb-foot">포인트를 모아 모자 · 안경 · 소품 · 배경으로 꾸밀 수 있어요.</p>' +
+      '</div></section>';
+    renderTopbar(); renderNav();
   }
-  updateModeChip();
-  window.addEventListener('hashchange', route);
-  if (!location.hash) { try { history.replaceState(null, '', '#/'); } catch (e) {} }
-  await route();
-}
 
-document.addEventListener('DOMContentLoaded', boot);
+  function teacherOptions(selected, allowEmpty) {
+    let html = allowEmpty ? '<option value="">선택 안 함</option>' : '';
+    html += S.teachers.map(function (t) { return '<option value="' + esc(t.name) + '"' + (t.name === selected ? ' selected' : '') + '>' + esc(t.name) + ' 쌤</option>'; }).join('');
+    return html;
+  }
+
+  async function submitOnboard() {
+    const o = S.onb;
+    if (o.busy) return;
+    const nick = String(o.nickname || '').trim();
+    if (nick.length < 1) { o.err = '이름을 써 주세요.'; renderOnboard(); return; }
+    o.busy = true; o.err = '';
+    renderOnboard();
+    try {
+      S.profile = await S.store.createProfile({ nickname: nick, level: o.level, animal: o.animal, teacherName: o.teacherName || '' });
+      S.seen = { ts: 0 };
+      toast('환영해요, ' + S.profile.nickname + '님! 🎉');
+      await refreshFeed();
+      nav('feed');
+    } catch (e) {
+      o.err = friendly(e); o.busy = false; renderOnboard();
+    }
+  }
+
+  /* ==========================================================
+     피드
+     ========================================================== */
+  async function refreshFeed() {
+    S.feed = await S.store.loadFeed();
+    computeNewCount();
+  }
+  function computeNewCount() {
+    const me = S.profile; let n = 0;
+    if (!me || !S.feed) { S.newCount = 0; return; }
+    S.feed.forEach(function (e) {
+      if (e.userId !== me.userId) return;
+      e.comments.forEach(function (c) { if (c.userId !== me.userId && isNewTs(c.createdAt)) n++; });
+      if (isNewTs(e.teacherCommentAt)) n++;
+    });
+    S.newCount = n;
+  }
+
+  function feedEntries() {
+    let list = (S.feed || []).slice();
+    if (S.feedFilter === 'class' && S.profile.teacherName) list = list.filter(function (e) { return e.who.teacherName === S.profile.teacherName; });
+    return list;
+  }
+
+  function feedHtml() {
+    const me = S.profile;
+    let html = '<section class="view view-feed">';
+    html += '<div class="hello"><div class="hello-tx"><p class="hello-hi">안녕, <strong>' + esc(me.nickname) + '</strong>님! 🌿</p><p class="hello-sub">오늘은 어떤 책을 펼쳐 볼까요?</p></div>' +
+      '<button type="button" class="hello-av" data-action="nav" data-route="shop" aria-label="꾸미기 상점 가기">' + avatar(me.animal, me.equipped, 60) + '</button></div>';
+    if (S.newCount > 0) {
+      html += '<button type="button" class="new-banner" data-action="nav" data-route="shelf"><span>💬 새 댓글·선생님 코멘트 <strong>' + S.newCount + '개</strong>가 도착했어요</span><span class="nb-go">보러가기 →</span></button>';
+    }
+    html += '<div class="sec-head"><h2 class="sec-title">친구들 책장</h2><div class="chips">' +
+      '<button type="button" class="chip-btn' + (S.feedFilter === 'all' ? ' on' : '') + '" data-action="feed-filter" data-v="all">전체</button>' +
+      '<button type="button" class="chip-btn' + (S.feedFilter === 'class' ? ' on' : '') + '" data-action="feed-filter" data-v="class"' + (me.teacherName ? '' : ' data-need-teacher="1"') + '>우리 반' + (me.teacherName ? '' : ' 🔒') + '</button></div></div>';
+    const list = feedEntries();
+    html += '<p class="sec-sub">' + (S.feedFilter === 'class' ? esc(me.teacherName) + ' 쌤 반 ' : '') + '친구들의 최근 인증 ' + list.length + '개</p>';
+    if (!S.feed) html += '<div class="loading-card">불러오는 중…</div>';
+    else if (!list.length) html += emptyState('📚', '아직 첫 인증이 없어요', '첫 번째 책을 기록해 볼까요?', '첫 책 인증하기', 'nav', 'write');
+    else html += '<div class="entries">' + list.map(function (e) { return entryCardHtml(e, { ctx: 'feed' }); }).join('') + '</div>';
+    html += '</section>';
+    return html;
+  }
+
+  /* ==========================================================
+     인증하기 (책 검색 · 직접 입력 · 독서 인증)
+     ========================================================== */
+  function writeSubTabs() {
+    return '<div class="seg seg2 write-subtabs"><button type="button" class="seg-btn' + (S.writeTab === 'write' ? ' on' : '') + '" data-action="write-tab" data-v="write">✏️ 독서 인증</button>' +
+      '<button type="button" class="seg-btn' + (S.writeTab === 'recommend' ? ' on' : '') + '" data-action="write-tab" data-v="recommend">📚 추천도서</button></div>';
+  }
+
+  function writeInner() {
+    const wf = S.wf; const me = S.profile; const lv = C.LEVELS[me.level];
+    let html = '';
+    // ---- 1. 책 고르기
+    html += '<div class="card form-card">';
+    if (wf.book) {
+      html += '<h3 class="step-title"><span class="step-num">1</span> 오늘 읽은 책</h3>' +
+        '<div class="selected-book">' + bookCover(wf.book.coverUrl, wf.book.coverColor, wf.book.title, 64, 88) +
+        '<div class="sb-info"><div class="sb-title">' + esc(wf.book.title) + '</div>' + (wf.book.author ? '<div class="sb-author">' + esc(wf.book.author) + '</div>' : '') +
+        '<button type="button" class="link-btn" data-action="change-book">다른 책으로 바꾸기</button></div></div>';
+    } else if (wf.manualOpen) {
+      const m = wf.manual;
+      html += '<h3 class="step-title"><span class="step-num">1</span> 책 정보 직접 입력</h3>' +
+        '<label class="f-label" for="man-title">책 제목 <span class="req">필수</span></label><input id="man-title" class="f-input" maxlength="120" data-input="man-title" placeholder="예: 어린 왕자" value="' + esc(m.title) + '" autocomplete="off">' +
+        '<label class="f-label" for="man-author">지은이 <span class="opt">(선택)</span></label><input id="man-author" class="f-input" maxlength="80" data-input="man-author" placeholder="예: 생텍쥐페리" value="' + esc(m.author) + '" autocomplete="off">' +
+        '<label class="f-label">표지 사진 <span class="opt">(선택)</span></label>' +
+        '<div class="cover-upload"><div class="cover-prev">' + bookCover(m.coverUrl, m.coverColor, m.title || '내 책', 64, 88) + '</div>' +
+        '<div class="cover-ctl"><label class="btn btn-small btn-ghost file-btn">📷 사진 올리기<input type="file" accept="image/*" data-change="cover-upload" hidden></label>' +
+        (m.coverUrl ? '<button type="button" class="link-btn" data-action="remove-cover">사진 빼기</button>' : '') +
+        '<p class="hint">표지가 없어도 괜찮아요. 아래 색으로 예쁜 기본 표지를 만들어 드려요.</p>' +
+        '<div class="swatches">' + COVER_COLORS.map(function (c) { return '<button type="button" class="swatch' + (m.coverColor === c ? ' on' : '') + '" style="background:' + c + '" data-action="cover-color" data-color="' + c + '" aria-label="표지 색"></button>'; }).join('') + '</div></div></div>' +
+        '<div class="row gap"><button type="button" class="btn btn-ghost" data-action="close-manual">← 검색으로 돌아가기</button><button type="button" class="btn btn-primary" data-action="manual-apply">이 책으로 정하기</button></div>';
+    } else {
+      html += '<h3 class="step-title"><span class="step-num">1</span> 어떤 책을 읽었나요?</h3>' +
+        '<div class="search-row"><input id="book-q" class="f-input" data-input="book-q" placeholder="책 제목이나 지은이를 검색해 보세요" value="' + esc(wf.searchQ) + '" enterkeyhint="search" autocomplete="off">' +
+        '<button type="button" class="btn btn-primary" data-action="book-search">검색</button></div>' +
+        '<p class="hint">검색 결과에서 책을 누르면 표지 · 제목 · 지은이가 자동으로 들어가요.</p>';
+      if (wf.searching) html += '<div class="search-loading"><span class="spinner"></span> 책을 찾고 있어요…</div>';
+      if (wf.searchErr) html += '<div class="form-err soft">' + esc(wf.searchErr) + '</div>';
+      if (wf.results && wf.results.length) {
+        html += '<div class="book-results">' + wf.results.map(function (b, i) {
+          return '<button type="button" class="book-result" data-action="pick-book" data-idx="' + i + '">' + bookCover(b.coverUrl, colorForTitle(b.title), b.title, 42, 58) +
+            '<span class="br-text"><span class="br-title">' + esc(b.title) + '</span><span class="br-meta">' + esc([b.author, b.publisher, b.year].filter(Boolean).join(' · ')) + '</span></span>' +
+            '<span class="br-pick">선택</span></button>';
+        }).join('') + '</div>';
+      } else if (wf.results && !wf.results.length && !wf.searching) {
+        html += '<div class="search-empty">검색 결과가 없어요. 책 제목을 살짝 바꿔 보거나 <strong>직접 입력</strong>으로 기록해 주세요.</div>';
+      }
+      html += '<div class="manual-link"><button type="button" class="link-btn" data-action="open-manual">찾는 책이 없나요? 직접 입력하기 →</button></div>';
+    }
+    html += '</div>';
+
+    // ---- 2. 기억에 남는 문장
+    html += '<div class="card form-card"><h3 class="step-title"><span class="step-num">2</span> 기억에 남는 문장 <span class="opt">선택</span><span class="plus-chip">+' + C.SENTENCE_BONUS + 'P</span></h3>' +
+      '<textarea id="wf-sentence" class="f-textarea" data-input="sentence" maxlength="' + C.SENTENCE_MAX + '" rows="2" placeholder="마음에 남은 문장 한 줄을 적어 보세요">' + esc(wf.sentence) + '</textarea>' +
+      '<div class="counter-line"><span class="hint">책에서 마음을 울린 문장이 있다면 그대로 적어 주세요.</span><span class="counter"><span id="cnt-sentence">' + C.charCount(wf.sentence) + '</span>/' + C.SENTENCE_MAX + '</span></div></div>';
+
+    // ---- 3. 소감
+    html += '<div class="card form-card"><h3 class="step-title"><span class="step-num">3</span> 읽은 후 소감 <span class="req">필수</span><span class="plus-chip">+' + C.ENTRY_BASE + 'P</span></h3>' +
+      '<textarea id="wf-review" class="f-textarea review-input" data-input="review" rows="7" placeholder="' + (me.level === 'elementary' ? '어떤 장면이 기억에 남았나요? 왜 그랬을까요? 내 생각을 적어 보세요.' : '인상 깊은 부분과 그 까닭, 내 생각을 함께 적어 보세요.') + '">' + esc(wf.review) + '</textarea>' +
+      '<div class="count-row"><span class="count-big" id="cnt-review">0</span><span class="count-of">/ <span id="cnt-min">' + lv.min + '</span>자 <small>(공백 제외)</small></span><span class="cnt-state" id="cnt-state"></span></div>' +
+      '<div class="progress"><div class="progress-fill" id="cnt-bar"></div></div>' +
+      '<p class="hint" id="cnt-hint">' + lv.label + ' ' + lv.minText + ' 이상 · ' + lv.bonusText + ' 넘으면 +' + C.LONG_BONUS + 'P 보너스!</p></div>';
+
+    // ---- 제출 바
+    html += '<div class="submit-bar"><div class="pts-prev"><span class="pts-total" id="pts-total">+' + C.ENTRY_BASE + 'P</span><span class="pts-break" id="pts-break">기본 ' + C.ENTRY_BASE + 'P</span></div>' +
+      '<button type="button" class="btn btn-primary btn-submit" id="btn-submit" data-action="submit-entry" disabled>인증 등록하기</button></div>';
+    html += '<p class="write-tip">💡 같은 책은 한 번만 기록할 수 있어요. 포인트는 <strong>인증 +' + C.ENTRY_BASE + 'P</strong> · <strong>문장 +' + C.SENTENCE_BONUS + 'P</strong> · <strong>길게 쓰기 +' + C.LONG_BONUS + 'P</strong>!</p>';
+    return html;
+  }
+
+  function updateWriteUI() {
+    const wf = S.wf; const me = S.profile; const lv = C.LEVELS[me.level];
+    if (!me) return;
+    const count = C.charCount(wf.review);
+    const sentOk = !!wf.sentence.trim();
+    const bonus = count >= lv.bonusAt;
+    const elCnt = $('#cnt-review'); if (elCnt) elCnt.textContent = String(count);
+    const bar = $('#cnt-bar'); if (bar) bar.style.width = Math.min(100, Math.round(count / lv.min * 100)) + '%';
+    if (bar) bar.classList.toggle('bonus', bonus);
+    const st = $('#cnt-state');
+    if (st) {
+      if (count >= lv.bonusAt) { st.textContent = '🎉 잘 썼어요! +' + C.LONG_BONUS + 'P 보너스!'; st.className = 'cnt-state bonus'; }
+      else if (count >= lv.min) { st.textContent = '✅ ' + lv.min + '자 충족! ' + (lv.bonusAt - count) + '자 더 쓰면 +' + C.LONG_BONUS + 'P'; st.className = 'cnt-state ok'; }
+      else { st.textContent = (lv.min - count) + '자 더 써 주세요'; st.className = 'cnt-state need'; }
+    }
+    const hint = $('#cnt-hint');
+    if (hint) hint.textContent = bonus ? '보너스까지 받았어요! 멋진 소감이에요.' : (lv.label + ' ' + lv.minText + ' 이상 · ' + lv.bonusText + ' 넘으면 +' + C.LONG_BONUS + 'P 보너스!');
+    const total = C.ENTRY_BASE + (sentOk ? C.SENTENCE_BONUS : 0) + (bonus ? C.LONG_BONUS : 0);
+    const tot = $('#pts-total'); if (tot) tot.textContent = '+' + total + 'P';
+    const brk = $('#pts-break');
+    if (brk) brk.textContent = '기본 ' + C.ENTRY_BASE + 'P' + (sentOk ? ' + 문장 ' + C.SENTENCE_BONUS + 'P' : '') + (bonus ? ' + 길게 ' + C.LONG_BONUS + 'P' : '');
+    const btn = $('#btn-submit');
+    if (btn) { const dis = !wf.book || count < lv.min || wf.busy; btn.disabled = dis; btn.textContent = wf.busy ? '등록하는 중…' : '인증 등록하기'; }
+    const sc = $('#cnt-sentence'); if (sc) sc.textContent = String(C.charCount(wf.sentence));
+  }
+
+  /* ---------- 책 검색 (Google Books → Open Library) ---------- */
+  async function fetchJson(url, ms) {
+    const ctrl = new AbortController();
+    const t = setTimeout(function () { ctrl.abort(); }, ms || 8000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } finally { clearTimeout(t); }
+  }
+  function cleanGoogleTitle(t) { return String(t || '').replace(/\s*—\s*/g, ' — ').trim(); }
+  async function searchBooks(q) {
+    const out = [];
+    const seen = {};
+    function push(b) {
+      const k = C.normTitle(b.title) + '|' + String(b.author || '').slice(0, 6);
+      if (!b.title || seen[k]) return; seen[k] = 1; out.push(b);
+    }
+    let googleOk = false;
+    try {
+      const data = await fetchJson('https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&maxResults=14&printType=books');
+      (data.items || []).forEach(function (it) {
+        const v = it.volumeInfo || {};
+        let cover = (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || '';
+        cover = String(cover).replace(/^http:\/\//, 'https://').replace(/&zoom=\d/, '&zoom=2');
+        push({ title: cleanGoogleTitle(v.title), subtitle: v.subtitle || '', author: (v.authors || []).join(', '), publisher: v.publisher || '', year: v.publishedDate ? String(v.publishedDate).slice(0, 4) : '', coverUrl: cover, source: 'google' });
+      });
+      googleOk = true;
+    } catch (e) { /* 다음 소스 시도 */ }
+    if (out.length < 3) {
+      try {
+        const q2 = q + (out.length === 0 ? '' : '');
+        const data = await fetchJson('https://openlibrary.org/search.json?limit=12&fields=title,author_name,first_publish_year,publisher,cover_i&q=' + encodeURIComponent(q2));
+        (data.docs || []).forEach(function (d) {
+          if (!d.title) return;
+          if (d.author_name && d.author_name.length && !/[\uac00-\ud7af]/.test(d.title)) return; /* 한글 책 아니면 건너뜀 */
+          push({ title: d.title, subtitle: '', author: (d.author_name || []).slice(0, 2).join(', '), publisher: (d.publisher || [])[0] || '', year: d.first_publish_year ? String(d.first_publish_year) : '', coverUrl: d.cover_i ? ('https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg') : '', source: 'openlibrary' });
+        });
+      } catch (e2) { /* 무시 */ }
+    }
+    if (!googleOk && out.length === 0) throw new Error('지금은 책 검색 서버에 연결할 수 없어요. 아래 “직접 입력”으로 기록해 주세요.');
+    return out.slice(0, 14);
+  }
+
+  async function doBookSearch() {
+    const q = String(S.wf.searchQ || '').trim();
+    if (!q) { toast('책 제목이나 지은이를 입력해 주세요.'); return; }
+    S.wf.searching = true; S.wf.searchErr = ''; S.wf.results = null;
+    if (S.view === 'write') render(true);
+    try {
+      S.wf.results = await searchBooks(q);
+    } catch (e) { S.wf.searchErr = friendly(e); S.wf.results = []; }
+    S.wf.searching = false;
+    if (S.view === 'write') render(true);
+  }
+
+  async function autoFetchCover(prefillTitle) {
+    const wf = S.wf;
+    try {
+      const res = await searchBooks(prefillTitle);
+      const norm = C.normTitle(prefillTitle);
+      const best = res.find(function (b) { return C.normTitle(b.title).indexOf(norm) >= 0 || norm.indexOf(C.normTitle(b.title)) >= 0; }) || res[0];
+      if (best && best.coverUrl && wf.book && wf.book.autoCover && C.normTitle(wf.book.title) === norm) {
+        wf.book.coverUrl = best.coverUrl;
+        if (!wf.book.author && best.author) wf.book.author = best.author;
+        if (S.view === 'write') render(true);
+      }
+    } catch (e) { /* 표지를 못 찾아도 기본 표지로 기록 가능 */ }
+  }
+
+  async function submitEntry() {
+    const wf = S.wf; const me = S.profile; const lv = C.LEVELS[me.level];
+    if (wf.busy) return;
+    if (!wf.book) { toast('먼저 책을 골라 주세요.'); return; }
+    const count = C.charCount(wf.review);
+    if (count < lv.min) { toast(lv.label + '은 ' + lv.minText + ' 이상 써 주세요. (지금 ' + count + '자)'); return; }
+    wf.busy = true; updateWriteUI();
+    try {
+      const res = await S.store.submitEntry({ title: wf.book.title, author: wf.book.author || '', coverUrl: wf.book.coverUrl || '', coverColor: wf.book.coverColor || colorForTitle(wf.book.title), sentence: wf.sentence.trim(), review: wf.review.trim() });
+      S.profile = await S.store.getMe();
+      const bookTitle = wf.book.title;
+      S.wf = newWf();
+      await refreshFeed();
+      S.myEntries = null; S.myRewards = null;
+      S.modal = { type: 'result', title: bookTitle, res: res };
+      render();
+    } catch (e) {
+      wf.busy = false;
+      toast(friendly(e));
+      render(true);
+    }
+  }
+
+  /* ==========================================================
+     추천도서
+     ========================================================== */
+  function recData() { return window.RC_RECOMMENDED || { collections: [], groups: [], books: [] }; }
+  function recReadSet() {
+    const set = {};
+    (S.myEntries || []).forEach(function (e) { if (e.status === 'active') set[C.normTitle(e.title)] = true; });
+    return set;
+  }
+  function recFiltered() {
+    const d = recData(); const r = S.rec;
+    const groupsById = {}; d.groups.forEach(function (g) { groupsById[g.id] = g; });
+    const q = C.normTitle(r.q);
+    const list = d.books.filter(function (b) {
+      const ls = b.links.filter(function (l) { return l.c === r.coll && (r.group === 'all' || l.g === r.group); });
+      if (!ls.length) return false;
+      if (q) {
+        const hay = C.normTitle(b.t + ' ' + (b.a || '') + ' ' + (b.p || '') + ' ' + (b.d || ''));
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    return list;
+  }
+
+  function recommendInner() {
+    const d = recData(); const r = S.rec; const me = S.profile;
+    const coll = d.collections.find(function (c) { return c.id === r.coll; }) || d.collections[0];
+    const groups = d.groups.filter(function (g) { return g.c === r.coll; });
+    const read = recReadSet();
+    const list = recFiltered();
+    const readCnt = list.filter(function (b) { return read[C.normTitle(b.t)]; }).length;
+    const shown = list.slice(0, r.limit);
+    const groupsById = {}; d.groups.forEach(function (g) { groupsById[g.id] = g; });
+
+    let html = '<div class="rec-head card">' +
+      '<div class="rec-head-top"><h2 class="sec-title">📚 추천도서</h2><span class="rec-count">' + list.length + '권 · 읽음 ' + readCnt + '</span></div>' +
+      '<p class="rec-src">' + esc(coll.source) + '</p>' +
+      '<div class="seg seg3 rec-coll">' + d.collections.map(function (c) { return '<button type="button" class="seg-btn' + (c.id === r.coll ? ' on' : '') + '" data-action="rec-coll" data-v="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
+      '<div class="rec-groups">' + ['<button type="button" class="chip-btn' + (r.group === 'all' ? ' on' : '') + '" data-action="rec-group" data-v="all">전체</button>'].concat(groups.map(function (g) {
+        return '<button type="button" class="chip-btn' + (r.group === g.id ? ' on' : '') + '" data-action="rec-group" data-v="' + g.id + '">' + esc(g.label) + '</button>';
+      })).join('') + '</div>' +
+      '<div class="search-row rec-search"><input id="rec-q" class="f-input" data-input="rec-q" placeholder="추천도서 제목·지은이 검색" value="' + esc(r.q) + '" autocomplete="off">' + (r.q ? '<button type="button" class="btn btn-ghost" data-action="rec-clear">지우기</button>' : '') + '</div>' +
+      '</div>';
+
+    if (!list.length) html += emptyState('🔎', '찾는 책이 없어요', '다른 검색어로 찾아보거나 “전체”로 돌아가 보세요.', '', '');
+    html += '<div class="rec-list">' + shown.map(function (b) {
+      const ls = b.links.filter(function (l) { return l.c === r.coll; });
+      const isRead = !!read[C.normTitle(b.t)];
+      const badges = ls.map(function (l) { const g = groupsById[l.g]; return (g ? g.label : '') + (l.cat && l.cat !== '문학' ? ' · ' + l.cat : (l.c === 'middle' ? '' : (l.cat ? ' · ' + l.cat : ''))); }).filter(Boolean);
+      const subNote = ls.map(function (l) { return l.sub || ''; }).filter(Boolean)[0] || '';
+      const note = ls.map(function (l) { return l.note || ''; }).filter(Boolean)[0] || '';
+      const fw = b.fw || '';
+      const expanded = r.expanded === b.id;
+      return '<article class="rec-card card' + (isRead ? ' is-read' : '') + '" data-book="' + b.id + '">' +
+        '<div class="rec-top"><div class="rec-tile" style="background:' + colorForTitle(b.t) + '"><span>📖</span></div><div class="rec-info">' +
+        '<div class="rec-title-row"><h3>' + esc(b.t) + '</h3>' + (isRead ? '<span class="read-badge">✅ 읽었어요</span>' : '') + '</div>' +
+        '<div class="rec-meta">' + esc([b.a, b.p].filter(Boolean).join(' · ') + (b.pg ? ((b.a || b.p) ? ' · ' : '') + b.pg + '쪽' : '') + (b.yr ? ' · ' + b.yr : '')) + '</div>' +
+        '<div class="rec-badges">' + badges.map(function (x) { return '<span class="chip chip-mini">' + esc(x) + '</span>'; }).join('') + (subNote ? '<span class="chip chip-mini sub">' + esc(subNote) + '</span>' : '') + '</div>' +
+        '</div></div>' +
+        (b.d ? '<p class="rec-desc' + (expanded ? '' : ' clamp3') + '">' + esc(b.d) + '</p>' + (b.d.length > 70 ? '<button type="button" class="link-btn more-btn" data-action="rec-toggle" data-id="' + b.id + '">' + (expanded ? '접기' : '더 보기') + '</button>' : '') : '') +
+        ((fw || note) ? '<p class="rec-fw">' + (fw ? '<span class="fw-label">이런 친구에게</span> ' + esc(fw) : '') + (note ? (fw ? ' · ' : '') + '<span class="fw-label">수업 메모</span> ' + esc(note) : '') + '</p>' : '') +
+        '<div class="rec-foot"><button type="button" class="btn btn-small btn-primary" data-action="rec-write" data-id="' + b.id + '">이 책 인증하기 →</button></div>' +
+        '</article>';
+    }).join('') + '</div>';
+    if (list.length > shown.length) html += '<button type="button" class="btn btn-ghost btn-block" data-action="rec-more">더 보기 (' + (list.length - shown.length) + '권 더)</button>';
+    html += '<p class="rec-footnote">출처: ' + esc(coll.source) + '</p>';
+    return html;
+  }
+
+  /* ==========================================================
+     명예의 전당
+     ========================================================== */
+  async function loadBoard() {
+    const r = S.rank;
+    const teacher = r.period === 'class' ? (S.profile.teacherName || '') : null;
+    const key = r.period + '|' + r.metric + '|' + (teacher || '');
+    if (r.loadingKey === key && r.rows) return;
+    r.rows = await S.store.leaderboard(r.period === 'month' ? 'month' : 'all', r.metric, teacher);
+    r.loadingKey = key;
+  }
+
+  function hallHtml() {
+    const me = S.profile; const r = S.rank; const rows = r.rows || [];
+    const metric = r.metric;
+    const valOf = function (x) { return metric === 'points' ? num(x.points) + 'P' : x.books + '권'; };
+    const subOf = function (x) { return metric === 'points' ? x.books + '권' : num(x.points) + 'P'; };
+    let html = '<section class="view view-hall">' +
+      '<div class="page-head"><h2>🏆 명예의 전당</h2><p>책을 많이 읽은 친구들이 이곳에 모여요!</p></div>' +
+      '<div class="seg seg3 hall-period">' +
+      '<button type="button" class="seg-btn' + (r.period === 'all' ? ' on' : '') + '" data-action="hall-period" data-v="all">전체</button>' +
+      '<button type="button" class="seg-btn' + (r.period === 'month' ? ' on' : '') + '" data-action="hall-period" data-v="month">이번 달</button>' +
+      '<button type="button" class="seg-btn' + (r.period === 'class' ? ' on' : '') + '" data-action="hall-period" data-v="class"' + (me.teacherName ? '' : ' data-need-teacher="1"') + '>우리 반' + (me.teacherName ? '' : ' 🔒') + '</button></div>' +
+      '<div class="hall-row"><div class="seg seg2 seg-metric"><button type="button" class="seg-btn' + (metric === 'books' ? ' on' : '') + '" data-action="hall-metric" data-v="books">📚 권수</button><button type="button" class="seg-btn' + (metric === 'points' ? ' on' : '') + '" data-action="hall-metric" data-v="points">⭐ 포인트</button></div>' +
+      '<span class="hall-note">' + (r.period === 'month' ? '이번 달' : (r.period === 'class' ? esc(me.teacherName || '') + ' 쌤 반' : '전체 기간')) + ' · ' + (metric === 'points' ? '누적 포인트' : '읽은 책') + ' 기준</span></div>';
+
+    if (!rows.length) {
+      html += emptyState('🏆', '아직 명예의 전당이 비어 있어요', '첫 번째 책을 인증하고 1등 주인공이 되어 보세요!', '인증하러 가기', 'nav', 'write');
+    } else {
+      const top = rows.slice(0, 3);
+      const order = [top[1], top[0], top[2]];
+      html += '<div class="podium">' + order.map(function (x, i) {
+        if (!x) return '<div class="podium-col ghost"></div>';
+        const place = i === 1 ? 1 : (i === 0 ? 2 : 3);
+        return '<div class="podium-col p' + place + '">' +
+          (place === 1 ? '<div class="podium-crown" aria-hidden="true">👑</div>' : '') +
+          '<div class="podium-av">' + avatar(x.animal, x.equipped, place === 1 ? 92 : 78) + '</div>' +
+          '<div class="podium-name">' + esc(x.nickname) + '</div>' +
+          '<div class="podium-val">' + valOf(x) + '</div>' +
+          '<div class="podium-sub">' + levelChip(x.level) + ' ' + subOf(x) + '</div>' +
+          '<div class="podium-block"><span class="podium-rank">' + x.rank + '</span></div></div>';
+      }).join('') + '</div>';
+
+      const rest = rows.slice(3);
+      if (rest.length) html += '<div class="rank-list card">' + rest.map(function (x) {
+        return '<div class="rank-row' + (x.userId === me.userId ? ' me' : '') + '"><span class="rk">' + x.rank + '</span>' + avatar(x.animal, x.equipped, 40) +
+          '<div class="rk-who"><div class="rk-name">' + esc(x.nickname) + (x.userId === me.userId ? ' <span class="me-tag">나</span>' : '') + '</div><div class="rk-meta">' + levelChip(x.level) + (x.teacherName ? ' <span class="rk-teacher">' + esc(x.teacherName) + ' 쌤</span>' : '') + '</div></div>' +
+          '<div class="rk-val"><strong>' + valOf(x) + '</strong><span>' + subOf(x) + '</span></div></div>';
+      }).join('') + '</div>';
+
+      const mine = rows.find(function (x) { return x.userId === me.userId; });
+      if (mine) {
+        const inTop = rows.indexOf(mine) < 3;
+        html += '<div class="myrank card"><span class="myrank-label">내 순위</span><span class="myrank-num">' + mine.rank + '위</span>' + avatar(mine.animal, mine.equipped, 40) +
+          '<span class="myrank-name">' + esc(mine.nickname) + '</span><span class="myrank-val">' + valOf(mine) + ' · ' + subOf(mine) + '</span>' + (inTop ? '<span class="me-tag">포디움</span>' : '') + '</div>';
+      } else {
+        html += '<div class="myrank card empty-rank"><span>아직 이 순위표에 없어요. 책을 인증하면 올라가요!</span></div>';
+      }
+    }
+    html += '</section>';
+    return html;
+  }
+
+  /* ==========================================================
+     내 책장
+     ========================================================== */
+  async function refreshShelf() {
+    S.myEntries = await S.store.loadMyEntries();
+    S.myRewards = await S.store.myRewards().catch(function () { return []; });
+    S.profile = (await S.store.getMe()) || S.profile;
+  }
+
+  function rewardsHtml() {
+    const list = S.myRewards || [];
+    if (!S.profile.teacherName || !list.length) return '';
+    let html = '<div class="rewards card"><div class="rewards-head"><h3>🎁 ' + esc(S.profile.teacherName) + ' 쌤의 독서 미션</h3><span class="hint">누적 기준</span></div>' + list.map(function (r) {
+      const unit = r.goalType === 'books' ? '권' : 'P';
+      const pct = Math.min(100, Math.round(r.current / r.goalValue * 100));
+      const remain = Math.max(0, r.goalValue - r.current);
+      const valText = r.achieved
+        ? (r.goalType === 'books' ? ('목표 ' + r.goalValue + '권 달성 ✓') : ('목표 ' + num(r.goalValue) + 'P 달성 ✓'))
+        : (r.goalType === 'books' ? (r.current + ' / ' + r.goalValue + '권') : (num(r.current) + ' / ' + num(r.goalValue) + 'P'));
+      let state;
+      if (r.claimedAt) state = '<span class="reward-state done">✅ 수령 완료</span>';
+      else if (r.achieved) state = '<span class="reward-state ready">🎉 달성! 선생님께 확인받기</span>';
+      else state = '<span class="reward-state ing">' + (r.goalType === 'books' ? remain + '권 더!' : num(remain) + 'P 더!') + '</span>';
+      return '<div class="reward' + (r.achieved ? ' ach' : '') + (r.claimedAt ? ' claimed' : '') + '">' +
+        '<div class="reward-top"><strong class="reward-title">' + esc(r.title) + '</strong>' + state + '</div>' +
+        (r.memo ? '<p class="reward-memo">' + esc(r.memo) + '</p>' : '') +
+        '<div class="reward-progress"><div class="progress"><div class="progress-fill' + (r.achieved ? ' bonus' : '') + '" style="width:' + pct + '%"></div></div><span class="reward-val">' + valText + '</span></div></div>';
+    }).join('') + '</div>';
+    return html;
+  }
+
+  function shelfHtml() {
+    const me = S.profile; const list = S.myEntries || [];
+    const ok = list.filter(function (e) { return e.status === 'active'; });
+    let cmtCount = 0; let tcmtCount = 0;
+    list.forEach(function (e) { cmtCount += e.comments.filter(function (c) { return c.userId !== me.userId; }).length; if (e.teacherComment) tcmtCount++; });
+    let html = '<section class="view view-shelf">';
+    html += '<div class="profile-card card"><div class="pc-av">' + avatar(me.animal, me.equipped, 96) + '</div>' +
+      '<div class="pc-info"><div class="pc-name">' + esc(me.nickname) + ' ' + levelChip(me.level) + '</div>' +
+      '<div class="pc-sub">' + (me.teacherName ? teacherChip(me.teacherName) : '<span class="muted">담당 선생님 없음</span>') + '</div>' +
+      '<div class="pc-pts"><strong>' + num(me.points) + 'P</strong> <span class="muted">남은 포인트</span><br><span class="muted">누적 ' + num(me.earnedPoints) + 'P</span></div></div>' +
+      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button></div></div>';
+    html += rewardsHtml();
+    html += '<div class="stat-row"><div class="stat"><strong>' + ok.length + '</strong><span>읽은 책</span></div><div class="stat"><strong>' + cmtCount + '</strong><span>받은 댓글</span></div><div class="stat"><strong>' + tcmtCount + '</strong><span>선생님 코멘트</span></div></div>';
+    html += '<div class="sec-head"><h2 class="sec-title">내 책장</h2><span class="sec-count">' + list.length + '권</span></div>';
+    if (S.myEntries === null) html += '<div class="loading-card">불러오는 중…</div>';
+    else if (!list.length) html += emptyState('🌱', '아직 책장이 비어 있어요', '첫 번째 책을 인증하고 포인트를 모아 보세요!', '첫 책 인증하기', 'nav', 'write');
+    else html += '<div class="entries">' + list.map(function (e) { return entryCardHtml(e, { ctx: 'shelf' }); }).join('') + '</div>';
+    html += '</section>';
+    return html;
+  }
+
+  /* ==========================================================
+     꾸미기 상점
+     ========================================================== */
+  function shopHtml() {
+    const me = S.profile; const slot = S.shopSlot;
+    const items = CH.ITEMS.filter(function (it) { return it.slot === slot; });
+    let html = '<section class="view view-shop">' +
+      '<div class="page-head with-back"><button type="button" class="back-btn" data-action="nav" data-route="shelf" aria-label="내 책장으로">←</button><h2>꾸미기 상점</h2><span class="pts-pill">🪙 ' + num(me.points) + 'P</span></div>' +
+      '<div class="shop-preview card"><div class="sp-av">' + avatar(me.animal, me.equipped, 116) + '</div><div class="sp-info"><div class="sp-name">' + esc(me.nickname) + '</div><div class="sp-sub">' + levelChip(me.level) + (me.teacherName ? ' ' + teacherChip(me.teacherName) : '') + '</div>' +
+      '<p class="sp-hint">입어 보기: 아이템을 사면 바로 장착돼요.<br>동물 친구는 언제든 <strong>무료</strong>로 바꿀 수 있어요.</p></div></div>';
+    html += '<div class="card animal-pick"><h3 class="sub-title">동물 친구 고르기 <span class="opt">무료</span></h3><div class="animal-grid">' + CH.ANIMALS.map(function (a) {
+      const on = me.animal === a.id;
+      return '<button type="button" class="animal-btn' + (on ? ' on' : '') + '" data-action="shop-animal" data-id="' + a.id + '" aria-pressed="' + on + '">' + avatar(a.id, {}, 46) + '<span>' + a.name + '</span></button>';
+    }).join('') + '</div></div>';
+    html += '<div class="seg seg5 slot-tabs">' + CH.SLOTS.map(function (s) {
+      const shortName = s.id === 'neck' ? '옷' : (s.id === 'prop' ? '소품' : s.name);
+      return '<button type="button" class="seg-btn' + (slot === s.id ? ' on' : '') + '" data-action="shop-slot" data-v="' + s.id + '">' + (s.id === 'bg' ? '배경' : (s.id === 'hat' ? '모자' : (s.id === 'glasses' ? '안경' : (s.id === 'neck' ? '목도리' : '소품')))) + '</button>';
+    }).join('') + '</div>';
+    html += '<div class="shop-grid">' + items.map(function (it) {
+      const owned = me.owned.indexOf(it.id) >= 0;
+      const equipped = (me.equipped || {})[it.slot] === it.id;
+      const prev = Object.assign({}, me.equipped || {}); prev[it.slot] = it.id;
+      let bottom;
+      if (owned) {
+        bottom = equipped ? '<span class="eq-tag">장착 중</span><button type="button" class="btn btn-small btn-soft" data-action="unequip-item" data-slot="' + it.slot + '">해제</button>'
+          : '<button type="button" class="btn btn-small btn-primary" data-action="equip-item" data-id="' + it.id + '">장착하기</button>';
+      } else if (me.points < it.price) {
+        bottom = '<span class="price">🪙 ' + it.price + 'P</span><button type="button" class="btn btn-small btn-disabled" disabled>' + (it.price - me.points) + 'P 부족</button>';
+      } else {
+        bottom = '<span class="price">🪙 ' + it.price + 'P</span><button type="button" class="btn btn-small btn-primary" data-action="buy-item" data-id="' + it.id + '">구매</button>';
+      }
+      return '<div class="shop-item card' + (equipped ? ' on' : '') + (owned ? ' owned' : '') + '"><div class="si-prev">' + avatar(me.animal, prev, 78) + '</div><div class="si-name">' + esc(it.name) + '</div><div class="si-bottom">' + bottom + '</div></div>';
+    }).join('') + '</div>';
+    html += '<p class="shop-tip">포인트는 독서 인증(+100P) · 기억에 남는 문장(+20P) · 길게 쓰기(+30P) · 친구 댓글(+5P, 하루 5번)으로 모아요.</p>';
+    html += '</section>';
+    return html;
+  }
+
+  /* ==========================================================
+     선생님 모드
+     ========================================================== */
+  function teacherState() {
+    if (!S.teacher) S.teacher = { name: '', code: '', isAdmin: false, tab: 'entries', dash: null, filter: 'all', commentDrafts: {}, rejectOpen: null, rejectReason: '', rewardForm: null, adminErr: '', busy: false, msg: '' };
+    return S.teacher;
+  }
+
+  function teacherLoginHtml() {
+    const t = teacherState();
+    return '<section class="view view-teacher"><div class="page-head"><h2>🍎 선생님 모드</h2><p>담당 학생의 인증을 살펴보고, 코멘트와 독서 미션을 남겨요.</p></div>' +
+      '<div class="card teacher-login"><label class="f-label" for="t-name">선생님 이름</label><select id="t-name" class="f-input f-select">' + (S.teachers.length ? teacherOptions(t.name, true).replace('<option value="">선택 안 함</option>', '') : '<option value="">선생님</option>') + '</select>' +
+      '<label class="f-label" for="t-code">선생님 코드 (숫자 6자리)</label><input id="t-code" class="f-input f-code" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">' +
+      (t.msg ? '<p class="form-err soft">' + esc(t.msg) + '</p>' : '') +
+      '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="teacher-login"' + (t.busy ? ' disabled' : '') + '>' + (t.busy ? '확인하는 중…' : '입장하기') + '</button>' +
+      '<p class="hint">코드는 관리자 선생님(이지영 쌤)에게 받아요. 코드를 5번 틀리면 10분 동안 잠겨요.<br>학생은 이름·학교·담당 선생님을 고르고, 선생님은 이 코드로만 들어올 수 있어요.</p></div></section>';
+  }
+
+  function teacherEntryCard(e) {
+    const t = teacherState();
+    const draft = t.commentDrafts[e.id] !== undefined ? t.commentDrafts[e.id] : (e.teacherComment || '');
+    let html = '<article class="t-entry card' + (e.status === 'rejected' ? ' rejected' : '') + '" data-tentry="' + e.id + '">' +
+      '<header class="entry-head">' + avatar(e.animal, e.equipped, 40) + '<div class="who"><div class="who-line"><strong class="who-name">' + esc(e.nickname) + '</strong>' + levelChip(e.level) + teacherChip(e.teacherName) + '</div><div class="who-time">' + fmtDateTime(e.createdAt) + ' · ' + e.charCount + '자</div></div>' +
+      (e.status === 'active' ? ptsChip(e.pointsAwarded) : '<span class="chip chip-rejected">반려됨</span>') + '</header>' +
+      '<div class="book-row">' + bookCover(e.coverUrl, e.coverColor, e.title, 48, 66) + '<div class="book-meta"><div class="book-title">' + esc(e.title) + '</div>' + (e.author ? '<div class="book-author">' + esc(e.author) + '</div>' : '') + '<div class="book-date">댓글 ' + e.commentCount + ' · 공감 ' + e.reactionCount + '</div></div></div>' +
+      sentenceBlock(e) + '<div class="review-block"><div class="quote-label">읽은 후 소감</div><p class="review-text">' + esc(e.review).replace(/\n/g, '<br>') + '</p></div>';
+    if (e.status === 'rejected') {
+      html += '<div class="reject-note">⚠️ ' + esc(e.rejectedBy) + ' 쌤이 반려했어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + ' <span class="reject-pts">-' + num(e.pointsAwarded) + 'P</span> <button type="button" class="link-btn" data-action="teacher-restore" data-entry="' + e.id + '">반려 취소</button></div>';
+      if (e.teacherComment) html += teacherCommentBlock({ teacherComment: e.teacherComment, teacherCommentBy: e.teacherCommentBy, teacherCommentAt: e.teacherCommentAt });
+    } else {
+      if (e.teacherComment) html += teacherCommentBlock({ teacherComment: e.teacherComment, teacherCommentBy: e.teacherCommentBy, teacherCommentAt: e.teacherCommentAt });
+      html += '<div class="t-actions"><label class="f-label small">선생님 코멘트 <span class="opt">(선택)</span></label>' +
+        '<textarea class="f-textarea t-comment-input" data-tcomment="' + e.id + '" rows="2" maxlength="300" placeholder="따뜻한 한마디를 남겨 주세요 (비워 두면 코멘트 없음)">' + esc(draft) + '</textarea>' +
+        '<div class="t-action-row"><button type="button" class="btn btn-small btn-primary" data-action="teacher-comment-save" data-entry="' + e.id + '">코멘트 저장</button>' +
+        '<button type="button" class="btn btn-small btn-ghost danger" data-action="teacher-reject-open" data-entry="' + e.id + '">반려하기</button></div>';
+      if (t.rejectOpen === e.id) {
+        html += '<div class="reject-form"><input type="text" class="f-input" data-treject="1" maxlength="200" placeholder="반려 사유 (선택) 예: 소감이 너무 짧아요" value="' + esc(t.rejectReason) + '"><div class="t-action-row"><button type="button" class="btn btn-small btn-danger" data-action="teacher-reject-confirm" data-entry="' + e.id + '">반려 확정 · 포인트 회수</button><button type="button" class="link-btn" data-action="teacher-reject-cancel">취소</button></div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</article>';
+    return html;
+  }
+
+  function rewardGoalText(r) { return r.goalType === 'books' ? r.goalValue + '권' : num(r.goalValue) + 'P'; }
+  function rewardCurText(r, cur) { return cur >= r.goalValue ? (r.goalType === 'books' ? cur + '권 달성 ✓' : num(cur) + 'P 달성 ✓') : (r.goalType === 'books' ? cur + ' / ' + r.goalValue + '권' : num(cur) + ' / ' + num(r.goalValue) + 'P'); }
+
+  function teacherHtml() {
+    const t = teacherState(); const me = S.profile;
+    if (!t.name) return teacherLoginHtml();
+    if (!t.dash) return '<section class="view view-teacher"><div class="loading-card">선생님 화면을 불러오는 중…</div></section>';
+    const d = t.dash;
+    let html = '<section class="view view-teacher">';
+    html += '<div class="teacher-bar card"><div class="tb-left"><span class="tb-av">🍎</span><div><strong>' + esc(t.name) + ' 선생님</strong>' + (t.isAdmin ? ' <span class="chip chip-admin">관리자</span>' : '') + '<div class="tb-sub">학생 ' + d.students.length + '명 · 인증 ' + d.entries.length + '개 · 미션 ' + d.rewards.length + '개</div></div></div><button type="button" class="btn btn-small btn-ghost" data-action="teacher-logout">로그아웃</button></div>';
+    const tabs = [['entries', '인증 살펴보기'], ['students', '학생 관리'], ['rewards', '보상 미션']].concat(t.isAdmin ? [['admin', '선생님 관리']] : []);
+    html += '<div class="seg seg' + tabs.length + ' teacher-tabs">' + tabs.map(function (x) { return '<button type="button" class="seg-btn' + (t.tab === x[0] ? ' on' : '') + '" data-action="teacher-tab" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+
+    if (t.tab === 'entries') {
+      let list = d.entries.slice();
+      if (t.filter === 'need') list = list.filter(function (e) { return e.status === 'active' && !e.teacherComment; });
+      else if (t.filter === 'rejected') list = list.filter(function (e) { return e.status === 'rejected'; });
+      html += '<div class="chips t-filters">' +
+        [['all', '전체'], ['need', '코멘트 전'], ['rejected', '반려됨']].map(function (f) { return '<button type="button" class="chip-btn' + (t.filter === f[0] ? ' on' : '') + '" data-action="teacher-filter" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
+      if (!list.length) html += emptyState('📭', '살펴볼 인증이 없어요', '학생이 책을 인증하면 여기에 모여요.', '', '');
+      else html += '<div class="t-entries">' + list.map(teacherEntryCard).join('') + '</div>';
+    } else if (t.tab === 'students') {
+      html += '<div class="card t-students">' + (d.students.length ? d.students.map(function (s) {
+        return '<div class="t-student"><div class="ts-av">' + avatar(s.animal, s.equipped, 44) + '</div><div class="ts-info"><div class="ts-name">' + esc(s.nickname) + ' ' + levelChip(s.level) + '</div><div class="ts-meta">' + (s.teacherName ? esc(s.teacherName) + ' 쌤 반' : '<span class="muted">담당 선생님 없음</span>') + ' · 최근 인증 ' + (s.lastEntryAt ? fmtDate(s.lastEntryAt) : '없음') + '</div></div>' +
+          '<div class="ts-nums"><strong>' + s.books + '권</strong><span>' + num(s.earnedPoints) + 'P 누적</span><span>' + num(s.points) + 'P 남음</span></div></div>';
+      }).join('') : '<p class="hint">아직 학생이 없어요.</p>') + '</div>';
+    } else if (t.tab === 'rewards') {
+      html += '<p class="t-guide">🎁 담당 학생에게만 보이는 독서 보상 미션을 만들어 보세요. 목표를 달성한 학생이 자동으로 목록에 뜨고, <strong>지급 완료</strong>를 체크하면 학생 화면에 <strong>✅ 수령 완료</strong>로 바뀌어요.</p>';
+      if (!t.rewardForm) html += '<button type="button" class="btn btn-primary btn-block" data-action="reward-new">＋ 새 보상 미션 만들기</button>';
+      else {
+        const f = t.rewardForm;
+        html += '<div class="card reward-form"><h3 class="sub-title">' + (f.id ? '보상 미션 수정' : '새 보상 미션') + '</h3>' +
+          '<label class="f-label">목표 기준</label><div class="seg seg2"><button type="button" class="seg-btn' + (f.goalType === 'books' ? ' on' : '') + '" data-action="reward-form-type" data-v="books">📚 권수</button><button type="button" class="seg-btn' + (f.goalType === 'points' ? ' on' : '') + '" data-action="reward-form-type" data-v="points">⭐ 포인트</button></div>' +
+          '<label class="f-label" for="rw-goal">목표 ' + (f.goalType === 'books' ? '권수' : '포인트') + '</label><div class="input-row"><input id="rw-goal" class="f-input" type="number" inputmode="numeric" min="1" data-rform="goalValue" value="' + esc(f.goalValue) + '" placeholder="' + (f.goalType === 'books' ? '예: 10' : '예: 1000') + '"><span class="unit">' + (f.goalType === 'books' ? '권' : 'P') + '</span></div>' +
+          '<label class="f-label" for="rw-title">상품 이름</label><input id="rw-title" class="f-input" maxlength="60" data-rform="title" value="' + esc(f.title) + '" placeholder="예: 배스킨라빈스 싱글레귤러 기프티콘">' +
+          '<label class="f-label" for="rw-memo">짧은 메모 <span class="opt">(선택)</span></label><input id="rw-memo" class="f-input" maxlength="120" data-rform="memo" value="' + esc(f.memo) + '" placeholder="예: 이번 시즌 누적 기준!">' +
+          '<div class="row gap"><button type="button" class="btn btn-ghost" data-action="reward-cancel">취소</button><button type="button" class="btn btn-primary" data-action="reward-save">저장</button></div></div>';
+      }
+      html += '<div class="reward-admin-list">' + (d.rewards.length ? d.rewards.map(function (r) {
+        return '<div class="reward-admin card"><div class="ra-head"><div class="ra-title-wrap"><div class="ra-title"><strong>' + esc(r.title) + '</strong> <span class="goal-badge">' + rewardGoalText(r) + ' 달성</span></div>' + (r.memo ? '<p class="reward-memo">' + esc(r.memo) + '</p>' : '') + '</div>' +
+          '<div class="ra-btns"><button type="button" class="link-btn" data-action="reward-edit" data-id="' + r.id + '">수정</button><button type="button" class="link-btn danger" data-action="reward-delete" data-id="' + r.id + '">삭제</button></div></div>' +
+          '<div class="ra-students">' + (r.students.length ? r.students.map(function (s) {
+            return '<div class="ra-student">' + avatar(s.animal, s.equipped, 32) + '<span class="ras-name">' + esc(s.nickname) + '</span><span class="ras-cur">' + rewardCurText(r, s.current) + '</span>' +
+              (s.claimedAt ? '<span class="reward-state done">✅ 지급 완료 ' + fmtDate(s.claimedAt) + '</span><button type="button" class="link-btn" data-action="reward-claim" data-reward="' + r.id + '" data-user="' + s.userId + '" data-claimed="0">취소</button>'
+                : '<button type="button" class="btn btn-small btn-primary" data-action="reward-claim" data-reward="' + r.id + '" data-user="' + s.userId + '" data-claimed="1">지급 완료</button>') + '</div>';
+          }).join('') : '<p class="hint">아직 목표를 달성한 학생이 없어요.</p>') + '</div></div>';
+      }).join('') : '<div class="empty-mini">아직 만든 보상 미션이 없어요.</div>') + '</div>';
+    } else if (t.tab === 'admin') {
+      html += '<div class="card admin-card"><h3 class="sub-title">선생님 추가 <span class="opt">관리자 전용</span></h3>' +
+        '<label class="f-label" for="t-new-name">새 선생님 이름</label><input id="t-new-name" class="f-input" maxlength="20" placeholder="예: 은경쌤" autocomplete="off">' +
+        '<label class="f-label" for="t-new-code">코드 (숫자 6자리)</label><input id="t-new-code" class="f-input f-code" type="text" inputmode="numeric" maxlength="6" placeholder="예: 135790" autocomplete="off">' +
+        '<button type="button" class="btn btn-primary" data-action="teacher-add">선생님 추가하기</button>' +
+        '<p class="hint">등록한 선생님은 학생 프로필의 ‘담당 선생님’ 목록에 바로 나타나요.</p>' +
+        '<div class="teacher-list">' + S.teachers.map(function (x) { return '<span class="teacher-tag">' + esc(x.name) + (x.isAdmin ? ' 👑' : '') + '</span>'; }).join('') + '</div></div>' +
+        '<div class="card admin-card"><h3 class="sub-title">내 코드 바꾸기</h3>' +
+        '<label class="f-label" for="t-change-code">새 코드 (숫자 6자리)</label><input id="t-change-code" class="f-input f-code" type="text" inputmode="numeric" maxlength="6" placeholder="새 6자리 숫자" autocomplete="off">' +
+        '<button type="button" class="btn btn-ghost" data-action="teacher-change-code">내 코드 바꾸기</button></div>';
+    }
+    html += '</section>';
+    return html;
+  }
+
+  async function ensureTeacherDash() {
+    const t = teacherState(); if (!t.name) return;
+    t.dash = await S.store.teacherDashboard(t.name, t.code);
+    t.isAdmin = !!t.dash.teacher.isAdmin;
+    t.commentDrafts = {};
+    t.rejectOpen = null; t.rejectReason = '';
+  }
+  async function refreshTeachersList() { try { S.teachers = await S.store.listTeachers(); } catch (e) { /* */ } }
+
+  /* ==========================================================
+     모달
+     ========================================================== */
+  function modalHtml() {
+    const m = S.modal; if (!m) return '';
+    let inner = '';
+    if (m.type === 'result') {
+      const r = m.res;
+      const parts = ['기본 ' + C.ENTRY_BASE + 'P'];
+      if (r.sentence) parts.push('기억 문장 +' + r.sentence + 'P');
+      if (r.bonus) parts.push('길게 쓰기 +' + r.bonus + 'P');
+      inner = '<div class="modal-emoji">🎉</div><h3 class="modal-title">인증 완료!</h3><p class="modal-sub">「' + esc(m.title) + '」</p>' +
+        '<div class="result-pts">+' + num(r.points) + 'P</div><p class="result-break">' + parts.join(' · ') + '</p>' +
+        '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">한 권 더 기록하기</button><button type="button" class="btn btn-primary" data-action="modal-goto-shelf">내 책장 보기</button></div>';
+    } else if (m.type === 'buy') {
+      const it = CH.ITEM_MAP[m.itemId];
+      inner = '<div class="modal-emoji">🛍️</div><h3 class="modal-title">' + esc(it.name) + '을(를) 살까요?</h3>' +
+        '<div class="buy-prev">' + avatar(S.profile.animal, Object.assign({}, S.profile.equipped, (function () { const o = {}; o[it.slot] = it.id; return o; })()), 100) + '</div>' +
+        '<p class="modal-sub">🪙 ' + it.price + 'P를 쓰면 남은 포인트는 <strong>' + num(S.profile.points - it.price) + 'P</strong>예요.</p>' +
+        '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">취소</button><button type="button" class="btn btn-primary" data-action="buy-confirm" data-id="' + it.id + '">구매하고 장착하기</button></div>';
+    } else if (m.type === 'profile') {
+      const p = S.profile;
+      const isLocal = S.mode === 'local';
+      inner = '<h3 class="modal-title">프로필 수정</h3>' +
+        '<label class="f-label" for="pe-nick">이름 (별명)</label><input id="pe-nick" class="f-input" maxlength="10" value="' + esc(p.nickname) + '" autocomplete="off">' +
+        '<label class="f-label">학교</label><div class="seg seg2"><button type="button" class="seg-btn' + (p.level === 'elementary' ? ' on' : '') + '" data-action="pe-level" data-v="elementary">초등학교</button><button type="button" class="seg-btn' + (p.level === 'middle' ? ' on' : '') + '" data-action="pe-level" data-v="middle">중학교</button></div>' +
+        '<label class="f-label" for="pe-teacher">담당 선생님 <span class="opt">(선택)</span></label><select id="pe-teacher" class="f-input f-select">' + teacherOptions(p.teacherName, true) + '</select>' +
+        '<label class="f-label">동물 친구 <span class="opt">(무료로 바꿀 수 있어요)</span></label><div class="animal-grid">' + CH.ANIMALS.map(function (a) {
+          return '<button type="button" class="animal-btn' + (p.animal === a.id ? ' on' : '') + '" data-action="pe-animal" data-id="' + a.id + '">' + avatar(a.id, {}, 40) + '<span>' + a.name + '</span></button>';
+        }).join('') + '</div>' +
+        (isLocal ? '<div class="pe-local-switch"><label class="f-label" for="pe-switch">이 기기의 다른 친구로 보기 <span class="opt">(이 기기 저장 모드 체험용)</span></label>' +
+          (m.extraProfiles && m.extraProfiles.length > 1 ? '<select id="pe-switch" class="f-input f-select">' + m.extraProfiles.map(function (x) { return '<option value="' + esc(x.userId) + '"' + (x.userId === p.userId ? ' selected' : '') + '>' + esc(x.nickname) + '</option>'; }).join('') + '</select>' : '') +
+          '<button type="button" class="btn btn-small btn-ghost" data-action="local-add-friend">＋ 새 친구로 시작</button></div>' : '') +
+        '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">취소</button><button type="button" class="btn btn-primary" data-action="pe-save">저장</button></div>';
+    } else if (m.type === 'info') {
+      inner = '<h3 class="modal-title">이 기기 저장 모드</h3>' +
+        '<p class="modal-sub">지금은 서버에 연결하지 못해서 기록이 <strong>이 기기(브라우저)에만</strong> 저장되고 있어요.<br>다른 친구·선생님과 순위·댓글·미션을 함께 보려면 서버 연결이 필요해요.</p>' +
+        (S.cloudError ? '<p class="modal-note">연결 안 된 이유: ' + esc(S.cloudError) + '</p>' : '') +
+        '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">닫기</button><button type="button" class="btn btn-primary" data-action="retry-cloud">서버 연결 다시 시도</button></div>';
+    }
+    return '<div class="modal-overlay" data-action="modal-overlay"><div class="modal card" role="dialog" aria-modal="true">' + inner + '</div></div>';
+  }
+
+  /* ==========================================================
+     렌더
+     ========================================================== */
+  function viewHtml() {
+    if (!S.profile && S.view !== 'teacher') return '';
+    const v = S.view;
+    if (v === 'feed') return feedHtml();
+    if (v === 'write' || v === 'recommend') {
+      const tab = v === 'recommend' ? 'recommend' : S.writeTab;
+      return '<section class="view view-write">' + writeSubTabs() + (tab === 'recommend' ? recommendInner() : writeInner()) + '</section>';
+    }
+    if (v === 'hall') return hallHtml();
+    if (v === 'shelf') return shelfHtml();
+    if (v === 'shop') return shopHtml();
+    if (v === 'teacher') return teacherHtml();
+    return feedHtml();
+  }
+
+  function render(keepScroll) {
+    if (!S.profile && S.view !== 'teacher') { renderOnboard(); $('#modal-root').innerHTML = modalHtml(); return; }
+    const app = $('#app');
+    app.innerHTML = viewHtml();
+    $('#modal-root').innerHTML = modalHtml();
+    renderTopbar(); renderNav();
+    if (S.view === 'write' && S.writeTab === 'write') updateWriteUI();
+    computeNewCount(); renderNav();
+    if (!keepScroll) window.scrollTo(0, 0);
+  }
+
+  /* ==========================================================
+     라우팅
+     ========================================================== */
+  function currentRoute() {
+    const h = location.hash.replace(/^#\/?/, '').split('?')[0];
+    return ['feed', 'write', 'recommend', 'hall', 'shelf', 'shop', 'teacher'].indexOf(h) >= 0 ? h : 'feed';
+  }
+  function nav(route) {
+    const target = '#/' + route;
+    if (location.hash === target) { onRoute(); return; }
+    location.hash = target;
+  }
+  let routeSeq = 0;
+  async function onRoute() {
+    const seq = ++routeSeq;
+    const r = currentRoute();
+    S.view = r;
+    if (!S.profile && r !== 'teacher') { renderOnboard(); return; }
+    try {
+      if (r === 'feed') { await refreshFeed(); }
+      else if (r === 'write') { if (!S.wf) S.wf = newWf(); }
+      else if (r === 'recommend') { S.writeTab = 'recommend'; await refreshFeed(); }
+      else if (r === 'hall') { await loadBoard(); }
+      else if (r === 'shelf') { await refreshShelf(); markSeen(); }
+      else if (r === 'shop') { await refreshShelf(); }
+      else if (r === 'teacher') {
+        await refreshTeachersList();
+        const t = teacherState();
+        if (t.name && t.code && !t.dash) await ensureTeacherDash();
+      }
+    } catch (e) { toast(friendly(e)); }
+    if (seq !== routeSeq) return;
+    render(r === 'feed' ? true : false);
+    if (r !== 'feed') window.scrollTo(0, 0);
+  }
+
+  /* ==========================================================
+     클릭 이벤트
+     ========================================================== */
+  async function withBusy(fn) { if (S.busy) return; S.busy = true; try { await fn(); } catch (e) { toast(friendly(e)); } finally { S.busy = false; } }
+
+  const ACTIONS = {
+    'nav': function (el) { const r = el.dataset.route; if (r === 'write' && S.writeTab) S.writeTab = 'write'; if (r === 'write') S.wf = newWf(); nav(r); },
+    'open-info': function () { S.modal = { type: 'info' }; render(true); },
+    'modal-close': function () { S.modal = null; render(true); },
+    'modal-overlay': function (el, ev) { if (ev.target === el) { S.modal = null; render(true); } },
+    'modal-goto-shelf': function () { S.modal = null; nav('shelf'); },
+    'retry-cloud': function () { localStorage.removeItem('rc_force_local'); location.href = location.pathname + '#/feed'; location.reload(); },
+
+    /* 온보딩 */
+    'onb-level': function (el) { S.onb.level = el.dataset.v; renderOnboard(); },
+    'onb-animal': function (el) { S.onb.animal = el.dataset.id; renderOnboard(); },
+    'onb-submit': function () { submitOnboard(); },
+
+    /* 피드 */
+    'feed-filter': function (el) {
+      if (el.dataset.needTeacher) { toast('프로필 수정에서 담당 선생님을 고르면 우리 반 순위를 볼 수 있어요.'); return; }
+      S.feedFilter = el.dataset.v; render(true);
+    },
+    'toggle-review': function (el) { const id = el.dataset.id; S.ui.expandedReviews[id] = !S.ui.expandedReviews[id]; render(true); },
+    'toggle-comments': function (el) {
+      const id = el.dataset.id; const e = findEntry(id); if (!e) return;
+      const cur = S.ui.expandedComments[id] !== undefined ? S.ui.expandedComments[id] : (e.comments.length > 0);
+      S.ui.expandedComments[id] = !cur; render(true);
+    },
+    'react': function (el) { toggleReaction(el.dataset.entry, el.dataset.emoji); },
+    'send-comment': function (el) { sendComment(el.dataset.entry); },
+
+    /* 인증하기 */
+    'write-tab': function (el) {
+      const v = el.dataset.v;
+      if (v === 'recommend') { S.writeTab = 'recommend'; nav('recommend'); }
+      else { S.writeTab = 'write'; nav('write'); }
+    },
+    'book-search': function () { doBookSearch(); },
+    'pick-book': function (el) {
+      const b = (S.wf.results || [])[Number(el.dataset.idx)]; if (!b) return;
+      S.wf.book = { title: b.title, author: b.author || '', coverUrl: b.coverUrl || '', coverColor: colorForTitle(b.title), autoCover: false };
+      S.wf.results = null; S.wf.manualOpen = false;
+      render(true);
+    },
+    'open-manual': function () { S.wf.manualOpen = true; S.wf.manual.title = S.wf.manual.title || S.wf.searchQ || ''; render(true); },
+    'close-manual': function () { S.wf.manualOpen = false; render(true); },
+    'cover-color': function (el) { S.wf.manual.coverColor = el.dataset.color; render(true); },
+    'remove-cover': function () { S.wf.manual.coverUrl = ''; render(true); },
+    'manual-apply': function () {
+      const m = S.wf.manual; const title = String(m.title || '').trim();
+      if (!title) { toast('책 제목을 적어 주세요.'); return; }
+      S.wf.book = { title: title, author: String(m.author || '').trim(), coverUrl: m.coverUrl || '', coverColor: m.coverColor || colorForTitle(title), autoCover: false };
+      S.wf.manualOpen = false;
+      render(true);
+    },
+    'change-book': function () { S.wf.book = null; S.wf.results = null; S.wf.searchErr = ''; S.wf.searchQ = ''; render(true); },
+    'submit-entry': function () { submitEntry(); },
+    'rec-coll': function (el) { S.rec.coll = el.dataset.v; S.rec.group = 'all'; S.rec.q = ''; S.rec.limit = 30; S.rec.expanded = null; render(true); },
+    'rec-group': function (el) { S.rec.group = el.dataset.v; S.rec.limit = 30; render(true); },
+    'rec-toggle': function (el) { S.rec.expanded = S.rec.expanded === el.dataset.id ? null : el.dataset.id; render(true); },
+    'rec-clear': function () { S.rec.q = ''; render(true); },
+    'rec-more': function () { S.rec.limit += 40; render(true); },
+    'rec-write': function (el) {
+      const d = recData(); const b = d.books.find(function (x) { return x.id === el.dataset.id; }); if (!b) return;
+      S.wf = newWf();
+      S.wf.book = { title: b.t, author: b.a || '', coverUrl: '', coverColor: colorForTitle(b.t), autoCover: true };
+      S.writeTab = 'write';
+      nav('write');
+      autoFetchCover(b.t);
+    },
+
+    /* 명예의 전당 */
+    'hall-period': function (el) {
+      if (el.dataset.needTeacher) { toast('프로필 수정에서 담당 선생님을 고르면 우리 반 순위를 볼 수 있어요.'); return; }
+      S.rank.period = el.dataset.v; S.rank.loadingKey = ''; loadBoard().then(function () { render(true); }).catch(function (e) { toast(friendly(e)); });
+    },
+    'hall-metric': function (el) { S.rank.metric = el.dataset.v; S.rank.loadingKey = ''; loadBoard().then(function () { render(true); }).catch(function (e) { toast(friendly(e)); }); },
+
+    /* 내 책장 · 프로필 */
+    'open-profile-edit': function () {
+      S.modal = { type: 'profile', level: S.profile.level, animal: S.profile.animal, extraProfiles: null };
+      if (S.mode === 'local') S.store.localListProfiles().then(function (ps) { if (S.modal && S.modal.type === 'profile') { S.modal.extraProfiles = ps; render(true); } });
+      render(true);
+    },
+    'pe-level': function (el) { S.profile.level = el.dataset.v; render(true); },
+    'pe-animal': function (el) { S.profile.animal = el.dataset.id; render(true); },
+    'pe-save': function () {
+      const nick = ($('#pe-nick') || {}).value || ''; const level = S.profile.level; const animal = S.profile.animal;
+      const teacherName = ($('#pe-teacher') || {}).value || '';
+      withBusy(async function () {
+        S.profile = await S.store.updateProfile({ nickname: nick, level: level, animal: animal, teacherName: teacherName });
+        S.modal = null; toast('프로필을 저장했어요.');
+        S.rank.loadingKey = ''; S.myRewards = null;
+        await refreshFeed(); render(true);
+      });
+    },
+    'local-add-friend': function () {
+      if (S.mode !== 'local') return;
+      S.modal = null; S.profile = null; S.onb = { nickname: '', level: 'elementary', teacherName: S.teachers[0] ? S.teachers[0].name : '', animal: CH.ANIMALS[Math.floor(Math.random() * CH.ANIMALS.length)].id, busy: false, err: '' };
+      window.localStorage.removeItem('rc_local_v2_current'); // no-op
+      // 현재 친구를 유지한 채 새 프로필을 만든다
+      S.store.data.currentUserId = null; S.store._save();
+      $('#modal-root').innerHTML = '';
+      renderOnboard();
+    },
+
+    /* 꾸미기 상점 */
+    'shop-slot': function (el) { S.shopSlot = el.dataset.v; render(true); },
+    'shop-animal': function (el) { changeAnimal(el.dataset.id); },
+    'buy-item': function (el) { S.modal = { type: 'buy', itemId: el.dataset.id }; render(true); },
+    'buy-confirm': function (el) { buyConfirm(el.dataset.id); },
+    'equip-item': function (el) { equipItem(el.dataset.id); },
+    'unequip-item': function (el) { unequipItem(el.dataset.slot); },
+
+    /* 선생님 */
+    'teacher-login': function () { teacherLogin(); },
+    'teacher-logout': function () { S.teacher = { name: '', code: '', isAdmin: false, tab: 'entries', dash: null, filter: 'all', commentDrafts: {}, rejectOpen: null, rejectReason: '', rewardForm: null, adminErr: '', busy: false, msg: '' }; sessionStorage.removeItem('rc_teacher_v2'); render(); },
+    'teacher-tab': function (el) { const t = teacherState(); t.tab = el.dataset.v; t.rewardForm = null; render(true); },
+    'teacher-filter': function (el) { const t = teacherState(); t.filter = el.dataset.v; render(true); },
+    'teacher-comment-save': function (el) {
+      const t = teacherState(); const id = el.dataset.entry;
+      const val = t.commentDrafts[id] !== undefined ? t.commentDrafts[id] : '';
+      withBusy(async function () {
+        await S.store.teacherComment(t.name, t.code, id, val);
+        await ensureTeacherDash(); toast(val.trim() ? '선생님 코멘트를 남겼어요 💛' : '코멘트를 지웠어요.'); render(true);
+      });
+    },
+    'teacher-reject-open': function (el) { const t = teacherState(); t.rejectOpen = el.dataset.entry; t.rejectReason = ''; render(true); },
+    'teacher-reject-cancel': function () { const t = teacherState(); t.rejectOpen = null; t.rejectReason = ''; render(true); },
+    'teacher-reject-confirm': function (el) {
+      const t = teacherState(); const id = el.dataset.entry;
+      withBusy(async function () {
+        await S.store.teacherReject(t.name, t.code, id, t.rejectReason || '');
+        await ensureTeacherDash(); toast('인증을 반려하고 포인트를 회수했어요.'); render(true);
+      });
+    },
+    'teacher-restore': function (el) {
+      const t = teacherState();
+      withBusy(async function () {
+        await S.store.teacherRestore(t.name, t.code, el.dataset.entry);
+        await ensureTeacherDash(); toast('반려를 취소했어요. 포인트도 돌려줬어요.'); render(true);
+      });
+    },
+    'teacher-add': function () {
+      const t = teacherState();
+      const name = ($('#t-new-name') || {}).value || ''; const code = ($('#t-new-code') || {}).value || '';
+      withBusy(async function () {
+        await S.store.teacherAdd(t.name, t.code, name, code, false);
+        await refreshTeachersList(); toast('선생님을 추가했어요: ' + name); render(true);
+      });
+    },
+    'teacher-change-code': function () {
+      const t = teacherState(); const nc = ($('#t-change-code') || {}).value || '';
+      withBusy(async function () {
+        await S.store.teacherChangeCode(t.name, t.code, nc);
+        t.code = String(nc).trim(); toast('코드를 바꿨어요. 다음부터 새 코드로 입장하세요.');
+        $('#t-change-code').value = '';
+      });
+    },
+    'reward-new': function () { const t = teacherState(); t.rewardForm = { id: null, goalType: 'books', goalValue: '', title: '', memo: '' }; render(true); },
+    'reward-edit': function (el) {
+      const t = teacherState(); const r = (t.dash.rewards || []).find(function (x) { return x.id === el.dataset.id; }); if (!r) return;
+      t.rewardForm = { id: r.id, goalType: r.goalType, goalValue: r.goalValue, title: r.title, memo: r.memo }; render(true); window.scrollTo(0, 0);
+    },
+    'reward-cancel': function () { const t = teacherState(); t.rewardForm = null; render(true); },
+    'reward-form-type': function (el) { const t = teacherState(); t.rewardForm.goalType = el.dataset.v; render(true); },
+    'reward-save': function () {
+      const t = teacherState(); const f = t.rewardForm; if (!f) return;
+      const payload = { id: f.id, goalType: f.goalType, goalValue: Number(f.goalValue), title: f.title, memo: f.memo };
+      withBusy(async function () {
+        await S.store.teacherRewardSave(t.name, t.code, payload);
+        await ensureTeacherDash(); t.rewardForm = null; toast(f.id ? '보상 미션을 수정했어요.' : '보상 미션을 만들었어요 🎁'); render(true);
+      });
+    },
+    'reward-delete': function (el) {
+      const t = teacherState(); const r = (t.dash.rewards || []).find(function (x) { return x.id === el.dataset.id; });
+      if (!r || !window.confirm('“' + r.title + '” 미션을 삭제할까요? 지급 기록도 함께 사라져요.')) return;
+      withBusy(async function () {
+        await S.store.teacherRewardDelete(t.name, t.code, el.dataset.id);
+        await ensureTeacherDash(); toast('보상 미션을 삭제했어요.'); render(true);
+      });
+    },
+    'reward-claim': function (el) {
+      const t = teacherState(); const claimed = el.dataset.claimed === '1';
+      withBusy(async function () {
+        await S.store.teacherRewardClaim(t.name, t.code, el.dataset.reward, el.dataset.user, claimed);
+        await ensureTeacherDash(); toast(claimed ? '지급 완료로 체크했어요 ✅' : '지급 완료를 취소했어요.'); render(true);
+      });
+    },
+  };
+
+  function findEntry(id) {
+    let e = (S.feed || []).find(function (x) { return x.id === id; });
+    if (!e) e = (S.myEntries || []).find(function (x) { return x.id === id; });
+    return e || null;
+  }
+
+  async function toggleReaction(entryId, emoji) {
+    const e = findEntry(entryId); if (!e) return;
+    const temp = { entryId: entryId, userId: S.profile.userId, emoji: emoji };
+    const i = e.reactions.findIndex(function (r) { return r.userId === temp.userId && r.emoji === emoji; });
+    const wasOn = i >= 0;
+    if (wasOn) e.reactions.splice(i, 1); else e.reactions.push(temp);
+    render(true);
+    try {
+      const res = await S.store.toggleReaction(entryId, emoji);
+      if (!!res.active === wasOn) { // 서버 상태와 다르면 되돌림
+        const j = e.reactions.findIndex(function (r) { return r.userId === temp.userId && r.emoji === emoji; });
+        if (res.active && j < 0) e.reactions.push(temp); else if (!res.active && j >= 0) e.reactions.splice(j, 1);
+        render(true);
+      }
+    } catch (err) {
+      const j = e.reactions.findIndex(function (r) { return r.userId === temp.userId && r.emoji === emoji; });
+      if (wasOn && j < 0) e.reactions.push(temp); else if (!wasOn && j >= 0) e.reactions.splice(j, 1);
+      toast(friendly(err)); render(true);
+    }
+  }
+
+  async function sendComment(entryId) {
+    const e = findEntry(entryId); if (!e) return;
+    const draft = String(S.ui.commentDrafts[entryId] || '').trim();
+    if (!draft) { toast('댓글을 써 주세요.'); return; }
+    if (S.busy) return; S.busy = true;
+    try {
+      const res = await S.store.addComment(entryId, draft);
+      const me = S.profile;
+      e.comments.push({ id: res.id || ('c' + Date.now()), entryId: entryId, userId: me.userId, body: draft, pointsAwarded: res.pointsAwarded, createdAt: res.createdAt || new Date().toISOString(), author: { userId: me.userId, nickname: me.nickname, level: me.level, teacherName: me.teacherName, animal: me.animal, equipped: me.equipped } });
+      S.ui.commentDrafts[entryId] = '';
+      S.ui.expandedComments[entryId] = true;
+      S.profile = (await S.store.getMe()) || S.profile;
+      if (res.points > 0) toast('댓글 등록! +' + res.points + 'P (오늘 ' + res.rewardedToday + '/' + (res.dailyMax || 5) + ')');
+      else toast('댓글을 남겼어요. 오늘 댓글 포인트는 다 받았어요 (하루 5번까지 +5P)');
+      render(true);
+    } catch (err) { toast(friendly(err)); }
+    finally { S.busy = false; }
+  }
+
+  async function changeAnimal(id) {
+    if (!S.profile || S.profile.animal === id) return;
+    try {
+      S.profile = await S.store.updateProfile({ nickname: S.profile.nickname, level: S.profile.level, animal: id, teacherName: S.profile.teacherName });
+      const a = CH.ANIMALS.find(function (x) { return x.id === id; });
+      toast((a ? a.name : '동물') + ' 친구로 바꿨어요! (무료)');
+      render(true);
+    } catch (e) { toast(friendly(e)); }
+  }
+  async function buyConfirm(itemId) {
+    const it = CH.ITEM_MAP[itemId]; if (!it) return;
+    try {
+      S.profile = await S.store.buyItem(itemId);
+      const eq = await S.store.equip(it.slot, itemId);
+      S.profile.equipped = eq || S.profile.equipped;
+      S.profile = (await S.store.getMe()) || S.profile;
+      S.modal = null;
+      toast('구매 완료! 바로 장착했어요 ✨');
+      render(true);
+    } catch (e) { toast(friendly(e)); S.modal = null; render(true); }
+  }
+  async function equipItem(itemId) {
+    const it = CH.ITEM_MAP[itemId]; if (!it) return;
+    try {
+      const eq = await S.store.equip(it.slot, itemId);
+      S.profile.equipped = eq || {};
+      toast(it.name + ' 장착 완료!');
+      render(true);
+    } catch (e) { toast(friendly(e)); }
+  }
+  async function unequipItem(slot) {
+    try {
+      const eq = await S.store.equip(slot, null);
+      S.profile.equipped = eq || {};
+      toast('장착을 해제했어요.');
+      render(true);
+    } catch (e) { toast(friendly(e)); }
+  }
+
+  async function teacherLogin() {
+    const t = teacherState();
+    const name = ($('#t-name') || {}).value || ''; const code = String(($('#t-code') || {}).value || '').trim();
+    if (!name) { t.msg = '선생님 이름을 골라 주세요.'; render(true); return; }
+    if (!/^[0-9]{6}$/.test(code)) { t.msg = '코드는 숫자 6자리예요.'; render(true); return; }
+    t.busy = true; t.msg = '';
+    render(true);
+    try {
+      const res = await S.store.teacherLogin(name, code);
+      t.busy = false;
+      if (!res.ok) { t.msg = res.message || '이름이나 코드가 맞지 않아요.'; render(true); return; }
+      t.name = res.name; t.code = code; t.isAdmin = !!res.isAdmin; t.tab = 'entries'; t.filter = 'all'; t.dash = null; t.msg = '';
+      try { sessionStorage.setItem('rc_teacher_v2', JSON.stringify({ name: t.name, code: t.code })); } catch (e) { /* */ }
+      await ensureTeacherDash();
+      toast(t.name + ' 선생님, 환영해요!');
+      render();
+    } catch (e) { t.busy = false; t.msg = friendly(e); render(true); }
+  }
+
+  /* ==========================================================
+     입력 이벤트 (위임)
+     ========================================================== */
+  document.addEventListener('input', function (ev) {
+    const el = ev.target;
+    if (!el || !el.dataset) return;
+    if (el.id === 'onb-nick') { S.onb.nickname = el.value; return; }
+    if (el.id === 'book-q') { S.wf.searchQ = el.value; return; }
+    if (el.id === 'rec-q') { S.rec.q = el.value; clearTimeout(onRoute._recT); return; }
+    const di = el.dataset.input;
+    if (di === 'sentence') { S.wf.sentence = el.value; updateWriteUI(); }
+    else if (di === 'review') { S.wf.review = el.value; updateWriteUI(); }
+    else if (di === 'man-title') { S.wf.manual.title = el.value; }
+    else if (di === 'man-author') { S.wf.manual.author = el.value; }
+    else if (el.dataset.commentInput) { S.ui.commentDrafts[el.dataset.commentInput] = el.value; }
+    else if (el.dataset.tcomment) { teacherState().commentDrafts[el.dataset.tcomment] = el.value; }
+    else if (el.dataset.treject) { teacherState().rejectReason = el.value; }
+    else if (el.dataset.rform) { const t = teacherState(); if (t.rewardForm) t.rewardForm[el.dataset.rform] = el.value; }
+  });
+
+  document.addEventListener('change', async function (ev) {
+    const el = ev.target; if (!el || !el.dataset) return;
+    if (el.id === 'onb-teacher') { S.onb.teacherName = el.value; return; }
+    if (el.id === 'pe-teacher') { return; }
+    if (el.id === 'pe-switch') { await switchLocalProfile(el.value); return; }
+    if (el.dataset.change === 'cover-upload') {
+      const file = el.files && el.files[0]; if (!file) return;
+      try {
+        const url = await compressCover(file);
+        S.wf.manual.coverUrl = url;
+        render(true);
+      } catch (e) { toast(friendly(e)); }
+    }
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter') return;
+    const el = ev.target;
+    if (!el || !el.dataset) return;
+    if (el.id === 'book-q') { ev.preventDefault(); doBookSearch(); }
+    else if (el.dataset.commentInput) { ev.preventDefault(); sendComment(el.dataset.commentInput); }
+    else if (el.id === 'onb-nick') { ev.preventDefault(); submitOnboard(); }
+    else if (el.id === 'rec-q') { ev.preventDefault(); render(true); }
+  });
+
+  document.addEventListener('click', function (ev) {
+    const el = ev.target.closest ? ev.target.closest('[data-action]') : null;
+    if (!el) return;
+    const act = el.dataset.action;
+    const fn = ACTIONS[act];
+    if (!fn) return;
+    ev.preventDefault();
+    try { const r = fn(el, ev); if (r && r.catch) r.catch(function (e) { toast(friendly(e)); }); } catch (e) { toast(friendly(e)); }
+  });
+
+  async function switchLocalProfile(userId) {
+    if (S.mode !== 'local' || !userId) return;
+    try {
+      S.profile = await S.store.localSwitchProfile(userId);
+      S.myEntries = null; S.myRewards = null; S.feed = null; S.rank = { period: 'all', metric: 'books', rows: null, loadingKey: '' };
+      S.seen = loadSeen(); S.modal = null; S.ui = { expandedReviews: {}, expandedComments: {}, commentDrafts: {} };
+      await refreshFeed();
+      toast(S.profile.nickname + '님으로 바꿨어요. (로컬 체험)');
+      nav('feed');
+    } catch (e) { toast(friendly(e)); }
+  }
+
+  async function compressCover(file) {
+    if (!file.type || !file.type.startsWith('image/')) throw new Error('사진 파일만 올릴 수 있어요.');
+    const dataUrl = await new Promise(function (resolve, reject) {
+      const fr = new FileReader(); fr.onload = function () { resolve(fr.result); }; fr.onerror = function () { reject(new Error('사진을 읽지 못했어요.')); }; fr.readAsDataURL(file);
+    });
+    const img = await new Promise(function (resolve, reject) {
+      const im = new Image(); im.onload = function () { resolve(im); }; im.onerror = function () { reject(new Error('사진을 읽지 못했어요.')); }; im.src = dataUrl;
+    });
+    const maxSide = 420; const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale)); const h = Math.max(1, Math.round(img.height * scale));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+    return cv.toDataURL('image/jpeg', 0.78);
+  }
+
+  /* ==========================================================
+     부팅
+     ========================================================== */
+  async function initStore() {
+    const params = new URLSearchParams(location.search);
+    const forceLocal = params.get('local') === '1' || localStorage.getItem('rc_force_local') === '1';
+    if (!forceLocal && RC_STORE.SUPABASE_URL && RC_STORE.SUPABASE_ANON_KEY && window.fetch) {
+      try {
+        const cs = new RC_STORE.CloudStore();
+        await cs.init();
+        const p = await cs.getMe(); // 테이블이 없으면 여기서 오류 → 로컬로 전환
+        S.store = cs; S.mode = 'cloud'; S.profile = p; S.cloudError = '';
+        return;
+      } catch (e) {
+        S.cloudError = String((e && e.message) || e);
+        console.warn('[책갈피] 서버 연결 실패 → 이 기기 저장 모드:', e);
+      }
+    }
+    const ls = new RC_STORE.LocalStore();
+    await ls.init();
+    S.store = ls; S.mode = 'local';
+  }
+
+  async function boot() {
+    await initStore();
+    await refreshTeachersList();
+    S.profile = await S.store.getMe();
+
+    // 미리보기 데모: ?demo=1 (이 기기 저장 모드에서만)
+    const params = new URLSearchParams(location.search);
+    if (S.mode === 'local' && params.get('demo') === '1' && !S.profile && window.RC_BUILD_DEMO) {
+      try { S.store.loadDemo(window.RC_BUILD_DEMO()); S.profile = await S.store.getMe(); } catch (e) { console.warn('demo seed 실패', e); }
+    }
+    // 선생님 세션 복원
+    try { const ts = JSON.parse(sessionStorage.getItem('rc_teacher_v2') || 'null'); if (ts && ts.name && ts.code) { const t = teacherState(); t.name = ts.name; t.code = ts.code; } } catch (e) { /* */ }
+
+    if (S.profile) { S.seen = loadSeen(); }
+
+    window.addEventListener('hashchange', onRoute);
+    if (!location.hash) location.replace(location.pathname + location.search + '#/feed');
+    if (S.mode === 'local' && S.cloudError) setTimeout(function () { toast('서버에 연결하지 못해 이 기기에 저장 모드로 열었어요. (자세히 보기 → 위쪽 “이 기기 저장”)'); }, 600);
+    await onRoute();
+  }
+
+  window.RC_APP = { S: S, render: render, onRoute: onRoute, toast: toast, refreshFeed: refreshFeed, reload: async function () { S.profile = await S.store.getMe(); S.myEntries = null; S.rank.loadingKey = ''; await onRoute(); } };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
