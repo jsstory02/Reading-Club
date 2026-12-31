@@ -421,7 +421,7 @@
       '</g>',
   };
 
-  // 2D 가구·탈것 레이어 (캐릭터 뒤/아래에 깔아 2D 상점과 미리보기에서도 귀엽게 표시)
+  // 2D 가구·탈것 레이어 (캐릭터 뒤/아래에 깔아 배를 가로지르지 않게 자연스럽게 배치)
   const RIDE_ART_BACK = {
     ride_chair:
       '<rect x="26" y="48" width="68" height="44" rx="7" fill="#C99663" stroke="#9B6D46" stroke-width="2"/>' +
@@ -435,22 +435,23 @@
       '<rect x="95" y="72" width="17" height="32" rx="7" fill="#7CA895" stroke="#5A8371" stroke-width="1.8"/>' +
       '<rect x="18" y="104" width="10" height="12" rx="3" fill="#8A6443"/><rect x="92" y="104" width="10" height="12" rx="3" fill="#8A6443"/>',
     ride_bed:
-      '<rect x="12" y="52" width="96" height="44" rx="10" fill="#D8B68C" stroke="#A68258" stroke-width="2"/>' +
-      '<rect x="18" y="64" width="84" height="26" rx="8" fill="#FFFDF8" stroke="#D8C8B4" stroke-width="1.6"/>' +
-      '<rect x="28" y="58" width="64" height="18" rx="8" fill="#DDEEFF" stroke="#AAC4DE" stroke-width="1.5"/>',
+      '<rect x="12" y="50" width="96" height="58" rx="10" fill="#D8B68C" stroke="#A68258" stroke-width="2"/>' +
+      '<rect x="18" y="64" width="84" height="38" rx="8" fill="#FFFDF8" stroke="#D8C8B4" stroke-width="1.6"/>' +
+      '<rect x="26" y="56" width="68" height="18" rx="8" fill="#DDEEFF" stroke="#AAC4DE" stroke-width="1.5"/>',
     ride_car:
-      '<rect x="12" y="74" width="96" height="28" rx="10" fill="#E86B5E" stroke="#B6493E" stroke-width="2"/>' +
-      '<rect x="22" y="66" width="76" height="12" rx="5" fill="#FFF6E5" stroke="#D8C8B4" stroke-width="1.4"/>' +
-      '<circle cx="28" cy="105" r="10" fill="#3A3533"/><circle cx="28" cy="105" r="4.5" fill="#EEEEEE"/>' +
-      '<circle cx="92" cy="105" r="10" fill="#3A3533"/><circle cx="92" cy="105" r="4.5" fill="#EEEEEE"/>',
+      '<rect x="14" y="76" width="92" height="30" rx="10" fill="#D6584C" stroke="#A83E34" stroke-width="2"/>' +
+      '<rect x="20" y="70" width="80" height="12" rx="5" fill="#FFF6E5" stroke="#D8C8B4" stroke-width="1.4"/>' +
+      '<circle cx="28" cy="109" r="9" fill="#3A3533"/><circle cx="28" cy="109" r="4" fill="#EEEEEE"/>' +
+      '<circle cx="92" cy="109" r="9" fill="#3A3533"/><circle cx="92" cy="109" r="4" fill="#EEEEEE"/>',
   };
   const RIDE_ART_FRONT = {
     ride_bed:
-      '<rect x="14" y="92" width="92" height="22" rx="9" fill="#FFC7A2" stroke="#D99870" stroke-width="1.8"/>' +
-      '<path d="M18 98 Q60 105 102 98" stroke="#FFE3CE" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      '<rect x="14" y="103" width="92" height="16" rx="8" fill="#FFC7A2" stroke="#D99870" stroke-width="1.6"/>' +
+      '<path d="M18 108 Q60 113 102 108" stroke="#FFE3CE" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
     ride_car:
-      '<rect x="10" y="90" width="100" height="18" rx="7" fill="#E86B5E" stroke="#B6493E" stroke-width="1.8"/>' +
-      '<circle cx="22" cy="99" r="5" fill="#FFE99A"/><circle cx="98" cy="99" r="5" fill="#FFE99A"/>',
+      '<rect x="12" y="102" width="96" height="14" rx="7" fill="#E86B5E" stroke="#B6493E" stroke-width="1.6"/>' +
+      '<circle cx="23" cy="109" r="4.2" fill="#FFE99A"/><circle cx="97" cy="109" r="4.2" fill="#FFE99A"/>' +
+      '<circle cx="60" cy="105" r="5" fill="#4A4440"/><circle cx="60" cy="105" r="2.2" fill="#8C847E"/>',
   };
 
   function avatarSvg(animal, equipped, opts) {
