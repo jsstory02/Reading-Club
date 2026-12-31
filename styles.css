@@ -329,7 +329,11 @@ h1, h2, h3, p { margin: 0; }
 .cmt-input { flex: 1; min-width: 0; height: 40px; border: 2px solid var(--line); border-radius: 12px; background: #fff; padding: 0 11px; font-size: 14px; outline: none; }
 .cmt-input:focus { border-color: var(--honey); }
 .cmt-send { height: 40px; border-radius: 12px; flex: none; padding: 0 13px; }
-.reject-note { margin-top: 10px; background: var(--danger-soft); border: 1.5px solid #F1C1B9; border-radius: 11px; padding: 8px 10px; font-size: 13px; color: #9A433A; line-height: 1.45; }
+.reject-note { margin-top: 10px; background: var(--danger-soft); border: 1.5px solid #F1C1B9; border-radius: 11px; padding: 9px 11px; font-size: 13px; color: #9A433A; line-height: 1.5; }
+.reject-head { font-family: var(--font-title); font-size: 13px; color: #8F3830; }
+.reject-reason { margin-top: 4px; color: #6F2B24; word-break: keep-all; }
+.reject-banner { background: var(--danger-soft); border-color: #F1C1B9; color: #8F3830; }
+.reject-banner .nb-go { color: #B84237; }
 .reject-pts { font-family: var(--font-title); color: var(--danger); }
 .entry.rejected .review-text, .t-entry.rejected .review-text { color: var(--ink-3); }
 

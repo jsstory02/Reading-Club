@@ -191,7 +191,8 @@
     if (e.status === 'pending') {
       html += '<div class="pending-note">⏳ 선생님 확인 중이에요. 승인되면 <strong>+' + num(e.pointsAwarded) + 'P</strong>가 지급돼요!</div>';
     } else if (e.status === 'rejected') {
-      html += '<div class="reject-note">⚠️ 선생님 확인에서 반려됐어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + '</div>';
+      html += '<div class="reject-note"><div class="reject-head">⚠️ ' + (e.rejectedBy ? esc(e.rejectedBy) + ' 쌤 확인에서 반려됐어요' : '선생님 확인에서 반려됐어요') + '</div>' +
+        (e.rejectReason ? '<p class="reject-reason"><strong>반려 이유:</strong> ' + esc(e.rejectReason) + '</p>' : '') + '</div>';
     }
     html += '<div class="book-row">' + bookCover(e.coverUrl, e.coverColor, e.title, 56, 78) +
       '<div class="book-meta"><div class="book-title">' + esc(e.title) + '</div>' + (e.author ? '<div class="book-author">' + esc(e.author) + '</div>' : '') +
@@ -352,6 +353,10 @@
       '<button type="button" class="hello-av" data-action="nav" data-route="shop" aria-label="꾸미기 상점 가기">' + avatar(me.animal, me.equipped, 60) + '</button></div>';
     if (S.newCount > 0) {
       html += '<button type="button" class="new-banner" data-action="nav" data-route="shelf"><span>💬 새 댓글·선생님 코멘트 <strong>' + S.newCount + '개</strong>가 도착했어요</span><span class="nb-go">보러가기 →</span></button>';
+    }
+    const rejectedMine = (S.myEntries || []).filter(function (e) { return e.status === 'rejected'; }).length;
+    if (rejectedMine > 0) {
+      html += '<button type="button" class="new-banner reject-banner" data-action="nav" data-route="shelf"><span>⚠️ 반려된 독서 인증 <strong>' + rejectedMine + '건</strong>이 있어요</span><span class="nb-go">이유·코멘트 보기 →</span></button>';
     }
     html += '<div class="sec-head"><h2 class="sec-title">친구들 책장</h2><div class="chips">' +
       '<button type="button" class="chip-btn' + (S.feedFilter === 'all' ? ' on' : '') + '" data-action="feed-filter" data-v="all">전체</button>' +
@@ -1447,9 +1452,12 @@
     },
     'teacher-approve': function (el) {
       const t = teacherState(); const id = el.dataset.entry;
+      const cmt = String(t.commentDrafts[id] || '').trim();
       withBusy(async function () {
+        if (cmt) await S.store.teacherComment(t.name, t.code, id, cmt);
         const res = await S.store.teacherApprove(t.name, t.code, id);
         await ensureTeacherDash();
+        try { if (S.profile) { S.myEntries = await S.store.loadMyEntries(); S.feed = await S.store.loadFeed(); } } catch (e2) { /* */ }
         toast('승인 완료! +' + num(res.pointsAwarded || res.points_awarded || 0) + 'P를 지급했어요.');
         render(true);
       });
@@ -1458,9 +1466,14 @@
     'teacher-reject-cancel': function () { const t = teacherState(); t.rejectOpen = null; t.rejectReason = ''; render(true); },
     'teacher-reject-confirm': function (el) {
       const t = teacherState(); const id = el.dataset.entry;
+      const cmt = String(t.commentDrafts[id] || '').trim();
+      const reason = String(t.rejectReason || '').trim();
       withBusy(async function () {
-        const r = await S.store.teacherReject(t.name, t.code, id, t.rejectReason || '');
+        if (cmt) await S.store.teacherComment(t.name, t.code, id, cmt);
+        const r = await S.store.teacherReject(t.name, t.code, id, reason);
+        t.rejectOpen = null; t.rejectReason = '';
         await ensureTeacherDash();
+        try { if (S.profile) { S.myEntries = await S.store.loadMyEntries(); S.feed = await S.store.loadFeed(); } } catch (e2) { /* */ }
         toast(r && r.deducted > 0 ? '인증을 반려하고 포인트를 회수했어요.' : '인증을 반려했어요. (지급된 포인트 없음)');
         render(true);
       });
