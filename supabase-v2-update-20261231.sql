@@ -392,6 +392,7 @@ begin
 end $$;
 
 -- 5) 기타 학생 RPC session_uid 지원
+drop function if exists public.rc_toggle_reaction(uuid, text);
 create or replace function public.rc_toggle_reaction(p_entry_id uuid, p_emoji text)
 returns jsonb
 language plpgsql security definer
@@ -414,6 +415,7 @@ begin
   end if;
 end $$;
 
+drop function if exists public.rc_buy_item(text);
 create or replace function public.rc_buy_item(p_item_id text)
 returns public.rc_profiles
 language plpgsql security definer
@@ -438,6 +440,7 @@ begin
   return v_p;
 end $$;
 
+drop function if exists public.rc_equip(text, text);
 create or replace function public.rc_equip(p_slot text, p_item_id text default null)
 returns jsonb
 language plpgsql security definer
@@ -465,6 +468,7 @@ begin
   return v_eq;
 end $$;
 
+drop function if exists public.rc_student_delete_self();
 create or replace function public.rc_student_delete_self()
 returns jsonb
 language plpgsql security definer
