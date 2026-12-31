@@ -5,7 +5,7 @@
   "start_url": "/#/feed",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "theme_color": "#FBF3E4",
   "background_color": "#FBF3E4",
   "lang": "ko",
