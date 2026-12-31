@@ -163,8 +163,8 @@
         addMesh(head, new THREE.SphereGeometry(0.12, 14, 10), mat(pal.ear),  0.56, 0.54, 0.07).scale.set(1, 1, 0.5);
       }
     } else if (animalId === 'dog') {
-      addMesh(head, new THREE.SphereGeometry(0.26, 18, 14), mat(pal.ear), -0.78, 0.06, 0.02, 0, 0, 0.28).scale.set(0.62, 1.55, 0.8);
-      addMesh(head, new THREE.SphereGeometry(0.26, 18, 14), mat(pal.ear),  0.78, 0.06, 0.02, 0, 0, -0.28).scale.set(0.62, 1.55, 0.8);
+      addMesh(head, new THREE.SphereGeometry(0.24, 18, 14), mat(pal.ear), -0.62, -0.06, 0.06, 0.06, 0.0, -0.18).scale.set(0.54, 1.55, 0.78);
+      addMesh(head, new THREE.SphereGeometry(0.24, 18, 14), mat(pal.ear),  0.62, -0.06, 0.06, 0.06, 0.0,  0.18).scale.set(0.54, 1.55, 0.78);
     } else if (animalId === 'chick') {
       addMesh(head, new THREE.SphereGeometry(0.10, 14, 10), mat(0xf5cb4d), -0.05, 0.76, 0.02, 0, 0, 0.4).scale.set(0.6, 1.4, 0.6);
       addMesh(head, new THREE.SphereGeometry(0.09, 14, 10), mat(0xf5cb4d),  0.07, 0.74, 0.02, 0, 0, -0.5).scale.set(0.6, 1.3, 0.6);
@@ -309,11 +309,11 @@
       });
     } else if (rideId === 'ride_bed') {
       const frame = mat(0xd8b68c), mattress = mat(0xfffdf8), blanket = mat(0xffc7a2), pillow = mat(0xddeeff);
-      addMesh(g, new THREE.BoxGeometry(2.15, 0.26, 2.75), frame, 0, 0.18, 0);
-      addMesh(g, new THREE.BoxGeometry(1.98, 0.34, 2.55), mattress, 0, 0.44, 0);
-      addMesh(g, new THREE.BoxGeometry(2.04, 0.22, 1.32), blanket, 0, 0.58, 0.56);
-      addMesh(g, new THREE.BoxGeometry(2.15, 1.05, 0.16), frame, 0, 0.72, -1.32);
-      addMesh(g, new THREE.BoxGeometry(1.15, 0.20, 0.62), pillow, 0, 0.68, -0.82);
+      addMesh(g, new THREE.BoxGeometry(2.25, 0.26, 3.05), frame, 0, 0.18, 0);
+      addMesh(g, new THREE.BoxGeometry(2.08, 0.34, 2.85), mattress, 0, 0.44, 0);
+      addMesh(g, new THREE.BoxGeometry(2.14, 0.22, 1.25), blanket, 0, 0.58, 0.76);
+      addMesh(g, new THREE.BoxGeometry(2.25, 1.15, 0.16), frame, 0, 0.76, -1.48);
+      addMesh(g, new THREE.BoxGeometry(1.22, 0.22, 0.64), pillow, 0, 0.68, -0.82);
     } else if (rideId === 'ride_car') {
       const red = mat(0xe86b5e, 0.45, 0.15), cream = mat(0xfff6e5), tire = mat(0x3a3533), hub = mat(0xeeeeee), glass = mat(0xb8e0f5, 0.15, 0.2);
       addMesh(g, new THREE.BoxGeometry(1.95, 0.48, 2.95), red, 0, 0.54, 0);
@@ -344,10 +344,56 @@
       if (rideId === 'ride_sofa') char.root.position.z = 0.05;
     } else if (pose === 'lie') {
       char.root.rotation.x = -Math.PI / 2;
-      char.root.position.y = rideId === 'ride_bed' ? 0.92 : (rideId === 'ride_sofa' ? 0.90 : 0.44);
-      char.root.position.z = rideId === 'ride_bed' ? -0.35 : 0.2;
-      char.head.rotation.x = 0.25;
+      char.root.position.y = rideId === 'ride_bed' ? 1.00 : (rideId === 'ride_sofa' ? 0.96 : 0.50);
+      char.root.position.z = rideId === 'ride_bed' ? 0.68 : 0.25;
+      char.head.rotation.x = 0.22;
     }
+  }
+
+  function buildBgDecor(bgId) {
+    const g = new THREE.Group();
+    if (bgId === 'bg_cloud' || bgId === 'bg_sky') {
+      const cm = mat(0xffffff, 0.9);
+      [[-1.8, 2.4, -1.9, 1.0], [1.9, 2.1, -2.1, 0.85], [0.0, 2.8, -2.3, 0.75]].forEach(function (c) {
+        const cg = new THREE.Group(); cg.position.set(c[0], c[1], c[2]); cg.scale.setScalar(c[3]);
+        addMesh(cg, new THREE.SphereGeometry(0.32, 12, 10), cm, -0.26, 0, 0);
+        addMesh(cg, new THREE.SphereGeometry(0.40, 12, 10), cm, 0, 0.10, 0);
+        addMesh(cg, new THREE.SphereGeometry(0.30, 12, 10), cm, 0.28, 0, 0);
+        g.add(cg);
+      });
+    } else if (bgId === 'bg_night') {
+      addMesh(g, new THREE.SphereGeometry(0.38, 16, 12), mat(0xffe99a, 0.2), -1.65, 2.35, -2.1);
+      [[-0.7, 2.6, -2.2], [0.8, 2.5, -2.1], [1.7, 2.0, -2.0], [-1.9, 1.5, -1.8], [0.2, 1.9, -2.3]].forEach(function (s) {
+        addMesh(g, new THREE.OctahedronGeometry(0.11), mat(0xfff1a6, 0.2), s[0], s[1], s[2]);
+      });
+    } else if (bgId === 'bg_spring' || bgId === 'bg_peach' || bgId === 'bg_mint') {
+      [[-1.55, -0.95], [1.58, -0.92], [-1.25, -1.45], [1.32, -1.42]].forEach(function (p, i) {
+        const fg = new THREE.Group(); fg.position.set(p[0], 0.16, p[1]);
+        addMesh(fg, new THREE.CylinderGeometry(0.03, 0.03, 0.32, 8), mat(0x6da671), 0, 0, 0);
+        const col = i % 2 === 0 ? 0xffb3c1 : 0xffe27a;
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          addMesh(fg, new THREE.SphereGeometry(0.09, 10, 8), mat(col), Math.cos(a) * 0.13, 0.22, Math.sin(a) * 0.13);
+        }
+        addMesh(fg, new THREE.SphereGeometry(0.08, 10, 8), mat(0xfff7e6), 0, 0.24, 0);
+        g.add(fg);
+      });
+    } else if (bgId === 'bg_bookshelf') {
+      const wood = mat(0x9e7147);
+      addMesh(g, new THREE.BoxGeometry(3.2, 2.2, 0.28), wood, 0, 1.1, -2.05);
+      const bookCols = [0xe87b6f, 0x6ea3d4, 0x8cc290, 0xf2c85b, 0xb595d6];
+      for (let row = 0; row < 2; row++) {
+        for (let i = 0; i < 6; i++) {
+          addMesh(g, new THREE.BoxGeometry(0.32, 0.56 + (i % 2) * 0.1, 0.22), mat(bookCols[(i + row) % bookCols.length]), -1.1 + i * 0.44, 0.58 + row * 0.92, -1.9);
+        }
+      }
+    } else if (bgId === 'bg_stadium') {
+      addMesh(g, new THREE.BoxGeometry(4.2, 0.85, 0.16), mat(0x3b7a57), 0, 0.42, -2.15);
+      addMesh(g, new THREE.BoxGeometry(4.2, 0.10, 0.18), mat(0xffe27a), 0, 0.88, -2.15);
+      addMesh(g, new THREE.BoxGeometry(1.1, 0.56, 0.12), mat(0x2d3a4b), 0, 1.48, -2.15);
+      addMesh(g, new THREE.SphereGeometry(0.16, 12, 10), mat(0xffffff), -1.35, 1.85, -1.85);
+    }
+    return g;
   }
 
   let active = null;
@@ -419,6 +465,7 @@
 
     function rebuild() {
       while (stage.children.length) stage.remove(stage.children[0]);
+      stage.add(buildBgDecor((state.equipped && state.equipped.bg) || 'cream'));
       state.rideObj = buildRide(state.ride);
       stage.add(state.rideObj);
       state.char = buildAnimal(state.animal, state.equipped);
