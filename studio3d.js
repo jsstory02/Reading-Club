@@ -367,14 +367,13 @@
     const bgHex = BG_COLORS[(opts.equipped && opts.equipped.bg) || 'cream'] || BG_COLORS.cream;
     scene.background = new THREE.Color(bgHex);
 
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
-    camera.position.set(0, 1.85, 5.4);
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 40);
+    camera.position.set(0, 2.2, 6.4);
     camera.lookAt(0, 1.0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(size, size);
-    renderer.outputEncoding = THREE.sRGBEncoding || renderer.outputEncoding;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     renderer.domElement.style.borderRadius = '24px';
@@ -382,12 +381,12 @@
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.margin = '0 auto';
 
-    // 부드러운 동화풍 조명
-    scene.add(new THREE.HemisphereLight(0xfffdf6, 0xd8c3a5, 0.95));
-    const key = new THREE.DirectionalLight(0xffffff, 0.85);
+    // 부드러운 동화풍 조명 (색감 또렷하게)
+    scene.add(new THREE.HemisphereLight(0xfffaf0, 0xcab08f, 0.72));
+    const key = new THREE.DirectionalLight(0xffffff, 0.62);
     key.position.set(3.5, 5.5, 4.2);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffe6bd, 0.45);
+    const rim = new THREE.DirectionalLight(0xffe0ad, 0.30);
     rim.position.set(-4, 2.5, -3);
     scene.add(rim);
 
