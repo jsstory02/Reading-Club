@@ -163,8 +163,11 @@
         addMesh(head, new THREE.SphereGeometry(0.12, 14, 10), mat(pal.ear),  0.56, 0.54, 0.07).scale.set(1, 1, 0.5);
       }
     } else if (animalId === 'dog') {
-      addMesh(head, new THREE.SphereGeometry(0.24, 18, 14), mat(pal.ear), -0.62, -0.06, 0.06, 0.06, 0.0, -0.18).scale.set(0.54, 1.55, 0.78);
-      addMesh(head, new THREE.SphereGeometry(0.24, 18, 14), mat(pal.ear),  0.62, -0.06, 0.06, 0.06, 0.0,  0.18).scale.set(0.54, 1.55, 0.78);
+      // 머리 반폭(0.806) 바깥으로 또렷하게 늘어지는 강아지 귀 (정면/옆면/뒷면 모두 잘 보이도록)
+      addMesh(head, new THREE.SphereGeometry(0.24, 18, 14), mat(pal.ear), -0.68, 0.34, 0.02, 0.0, 0.0, 0.55).scale.set(0.95, 0.72, 0.90);
+      addMesh(head, new THREE.SphereGeometry(0.24, 18, 14), mat(pal.ear),  0.68, 0.34, 0.02, 0.0, 0.0, -0.55).scale.set(0.95, 0.72, 0.90);
+      addMesh(head, new THREE.SphereGeometry(0.27, 20, 16), mat(pal.ear), -0.82, -0.02, 0.02, 0.06, 0.0, -0.22).scale.set(0.56, 1.65, 0.90);
+      addMesh(head, new THREE.SphereGeometry(0.27, 20, 16), mat(pal.ear),  0.82, -0.02, 0.02, 0.06, 0.0,  0.22).scale.set(0.56, 1.65, 0.90);
     } else if (animalId === 'chick') {
       addMesh(head, new THREE.SphereGeometry(0.10, 14, 10), mat(0xf5cb4d), -0.05, 0.76, 0.02, 0, 0, 0.4).scale.set(0.6, 1.4, 0.6);
       addMesh(head, new THREE.SphereGeometry(0.09, 14, 10), mat(0xf5cb4d),  0.07, 0.74, 0.02, 0, 0, -0.5).scale.set(0.6, 1.3, 0.6);
@@ -337,11 +340,12 @@
     char.head.rotation.set(0, 0, 0);
 
     if (pose === 'sit') {
-      char.legs.rotation.x = -Math.PI / 2.2;
-      char.legs.position.set(0, 0.46, 0.34);
-      char.root.position.y = rideId === 'ride_chair' ? 0.50 : (rideId === 'ride_sofa' ? 0.42 : (rideId === 'ride_car' ? 0.46 : (rideId === 'ride_bed' ? 0.44 : -0.14)));
-      if (rideId === 'ride_car') char.root.position.z = -0.12;
-      if (rideId === 'ride_sofa') char.root.position.z = 0.05;
+      // 발이 배 앞으로 쏙 나오도록 양(+)의 X축 회전 + 전방 배치
+      char.legs.rotation.x = 1.18;
+      char.legs.position.set(0, 0.42, 0.62);
+      char.root.position.y = rideId === 'ride_chair' ? 0.50 : (rideId === 'ride_sofa' ? 0.42 : (rideId === 'ride_car' ? 0.46 : (rideId === 'ride_bed' ? 0.44 : -0.10)));
+      if (rideId === 'ride_car') char.root.position.z = -0.06;
+      if (rideId === 'ride_sofa') char.root.position.z = 0.08;
     } else if (pose === 'lie') {
       char.root.rotation.x = -Math.PI / 2;
       char.root.position.y = rideId === 'ride_bed' ? 1.00 : (rideId === 'ride_sofa' ? 0.96 : 0.50);
@@ -387,6 +391,10 @@
           addMesh(g, new THREE.BoxGeometry(0.32, 0.56 + (i % 2) * 0.1, 0.22), mat(bookCols[(i + row) % bookCols.length]), -1.1 + i * 0.44, 0.58 + row * 0.92, -1.9);
         }
       }
+    } else if (bgId === 'bg_butter') {
+      [[-1.6, 2.1, -1.9, 0.14], [1.65, 2.3, -2.0, 0.13], [-1.0, 2.7, -2.2, 0.10], [1.1, 1.4, -1.8, 0.11], [0.0, 2.8, -2.1, 0.09]].forEach(function (s) {
+        addMesh(g, new THREE.OctahedronGeometry(s[3]), mat(0xffd45e, 0.25), s[0], s[1], s[2]);
+      });
     } else if (bgId === 'bg_stadium') {
       addMesh(g, new THREE.BoxGeometry(4.2, 0.85, 0.16), mat(0x3b7a57), 0, 0.42, -2.15);
       addMesh(g, new THREE.BoxGeometry(4.2, 0.10, 0.18), mat(0xffe27a), 0, 0.88, -2.15);
@@ -463,8 +471,16 @@
       t: 0,
     };
 
+    function applyBgColor() {
+      const hex = BG_COLORS[(state.equipped && state.equipped.bg) || 'cream'] || BG_COLORS.cream;
+      scene.background = new THREE.Color(hex);
+      floorMat.color.setHex(hex === 0x31406b ? 0x1e2845 : 0x000000);
+      floorMat.opacity = hex === 0x31406b ? 0.35 : 0.08;
+    }
+
     function rebuild() {
       while (stage.children.length) stage.remove(stage.children[0]);
+      applyBgColor();
       stage.add(buildBgDecor((state.equipped && state.equipped.bg) || 'cream'));
       state.rideObj = buildRide(state.ride);
       stage.add(state.rideObj);
@@ -512,6 +528,7 @@
       renderer: renderer,
       state: state,
       setAnimal: function (a) { state.animal = a; rebuild(); },
+      setEquipped: function (eq) { state.equipped = Object.assign({}, eq || {}); rebuild(); },
       setPose: function (p) { state.pose = p; applyPose(state.char, state.pose, state.ride); },
       setRide: function (r) {
         state.ride = r;

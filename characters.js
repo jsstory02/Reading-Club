@@ -22,6 +22,7 @@
     { id: 'glasses', name: '안경' },
     { id: 'neck', name: '목도리·옷' },
     { id: 'prop', name: '손 소품' },
+    { id: 'ride', name: '가구·탈것' },
   ];
 
   // 서버(SQL rc_items)와 같은 id · 이름 · 가격을 유지해야 합니다.
@@ -54,6 +55,10 @@
     { id: 'prop_bat', slot: 'prop', name: '야구 배트', price: 100 },
     { id: 'prop_ball', slot: 'prop', name: '야구공', price: 80 },
     { id: 'prop_poop', slot: 'prop', name: '응가', price: 100 },
+    { id: 'ride_chair', slot: 'ride', name: '원목 의자', price: 120 },
+    { id: 'ride_sofa', slot: 'ride', name: '포근 소파', price: 180 },
+    { id: 'ride_bed', slot: 'ride', name: '구름 침대', price: 220 },
+    { id: 'ride_car', slot: 'ride', name: '붕붕 자동차', price: 280 },
   ];
 
   function starPath(cx, cy, R, r, n) {
@@ -416,16 +421,50 @@
       '</g>',
   };
 
+  // 2D 가구·탈것 레이어 (캐릭터 뒤/아래에 깔아 2D 상점과 미리보기에서도 귀엽게 표시)
+  const RIDE_ART_BACK = {
+    ride_chair:
+      '<rect x="26" y="48" width="68" height="44" rx="7" fill="#C99663" stroke="#9B6D46" stroke-width="2"/>' +
+      '<rect x="33" y="55" width="54" height="28" rx="4" fill="#D7A774"/>' +
+      '<rect x="24" y="90" width="72" height="11" rx="4" fill="#B5804F" stroke="#8C5E36" stroke-width="1.8"/>' +
+      '<rect x="29" y="101" width="9" height="17" rx="2" fill="#9B6D46"/><rect x="82" y="101" width="9" height="17" rx="2" fill="#9B6D46"/>',
+    ride_sofa:
+      '<rect x="10" y="58" width="100" height="36" rx="14" fill="#7CA895" stroke="#5A8371" stroke-width="2"/>' +
+      '<rect x="8" y="80" width="104" height="24" rx="10" fill="#9AC5B2" stroke="#5A8371" stroke-width="2"/>' +
+      '<rect x="8" y="72" width="17" height="32" rx="7" fill="#7CA895" stroke="#5A8371" stroke-width="1.8"/>' +
+      '<rect x="95" y="72" width="17" height="32" rx="7" fill="#7CA895" stroke="#5A8371" stroke-width="1.8"/>' +
+      '<rect x="18" y="104" width="10" height="12" rx="3" fill="#8A6443"/><rect x="92" y="104" width="10" height="12" rx="3" fill="#8A6443"/>',
+    ride_bed:
+      '<rect x="12" y="52" width="96" height="44" rx="10" fill="#D8B68C" stroke="#A68258" stroke-width="2"/>' +
+      '<rect x="18" y="64" width="84" height="26" rx="8" fill="#FFFDF8" stroke="#D8C8B4" stroke-width="1.6"/>' +
+      '<rect x="28" y="58" width="64" height="18" rx="8" fill="#DDEEFF" stroke="#AAC4DE" stroke-width="1.5"/>',
+    ride_car:
+      '<rect x="12" y="74" width="96" height="28" rx="10" fill="#E86B5E" stroke="#B6493E" stroke-width="2"/>' +
+      '<rect x="22" y="66" width="76" height="12" rx="5" fill="#FFF6E5" stroke="#D8C8B4" stroke-width="1.4"/>' +
+      '<circle cx="28" cy="105" r="10" fill="#3A3533"/><circle cx="28" cy="105" r="4.5" fill="#EEEEEE"/>' +
+      '<circle cx="92" cy="105" r="10" fill="#3A3533"/><circle cx="92" cy="105" r="4.5" fill="#EEEEEE"/>',
+  };
+  const RIDE_ART_FRONT = {
+    ride_bed:
+      '<rect x="14" y="92" width="92" height="22" rx="9" fill="#FFC7A2" stroke="#D99870" stroke-width="1.8"/>' +
+      '<path d="M18 98 Q60 105 102 98" stroke="#FFE3CE" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+    ride_car:
+      '<rect x="10" y="90" width="100" height="18" rx="7" fill="#E86B5E" stroke="#B6493E" stroke-width="1.8"/>' +
+      '<circle cx="22" cy="99" r="5" fill="#FFE99A"/><circle cx="98" cy="99" r="5" fill="#FFE99A"/>',
+  };
+
   function avatarSvg(animal, equipped, opts) {
     opts = opts || {};
     const eq = equipped || {};
     const art = ANIMAL_ART[animal] || ANIMAL_ART.cat;
     let layers = bgLayer(eq.bg || 'cream');
+    if (eq.ride && RIDE_ART_BACK[eq.ride]) layers += RIDE_ART_BACK[eq.ride];
     layers += art();
     if (eq.neck && ITEM_ART[eq.neck]) layers += ITEM_ART[eq.neck];
     if (eq.glasses && ITEM_ART[eq.glasses]) layers += ITEM_ART[eq.glasses];
     if (eq.hat && ITEM_ART[eq.hat]) layers += ITEM_ART[eq.hat];
     if (eq.prop && ITEM_ART[eq.prop]) layers += ITEM_ART[eq.prop];
+    if (eq.ride && RIDE_ART_FRONT[eq.ride]) layers += RIDE_ART_FRONT[eq.ride];
     const a = ANIMALS.find(function (x) { return x.id === animal; });
     const label = (a ? a.name : '동물') + ' 친구';
     return '<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + label + '"' + (opts.focusable === false ? ' aria-hidden="true"' : '') + '>' + layers + '</svg>';

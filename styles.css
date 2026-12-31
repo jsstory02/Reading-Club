@@ -200,6 +200,12 @@ h1, h2, h3, p { margin: 0; }
 }
 .seg-btn.on { background: var(--paper); border-color: var(--line); color: var(--ink); box-shadow: 0 2px 0 var(--line); }
 .seg5 .seg-btn { font-size: 12.5px; height: 38px; padding: 0 2px; }
+.seg6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.seg6 .seg-btn { font-size: 11.5px; height: 36px; padding: 0 2px; white-space: nowrap; }
+.si-btn-row { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.shop-item.trying { outline: 2px dashed #c89d54; background: #fffbf2; }
+.studio2d-stage { display: flex; align-items: center; justify-content: center; min-height: 260px; background: #fffdf8; border-radius: 20px; margin-bottom: 8px; }
+.studio-preview-banner { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #fff5e0; border: 1px dashed #e2b86d; font-size: 12.5px; color: #5b4324; text-align: center; line-height: 1.5; }
 .seg4 .seg-btn { font-size: 12.5px; }
 .seg3 .seg-btn { font-size: 13.5px; }
 
