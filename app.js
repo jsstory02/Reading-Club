@@ -38,6 +38,8 @@
     writeTab: 'write',
     wf: null, rec: { coll: 'elem', group: 'all', q: '', expanded: null, limit: 30 },
     shopSlot: 'hat',
+    studio: { pose: 'stand', ride: '', yaw: 0.25, pitch: 0.14 },
+    studioApi: null,
     modal: null,
     teacher: null,
     ui: { expandedReviews: {}, expandedComments: {}, commentDrafts: {} },
@@ -101,8 +103,12 @@
     if (!isStandalone()) right += renderInstallBtn(true);
     if (S.mode === 'local') right += '<button class="mode-pill local" data-action="open-info" type="button">이 기기 저장</button>';
     if (S.profile) {
+      const s3d = window.RC_STUDIO3D && window.RC_STUDIO3D.loadSaved(S.profile.userId);
+      const topAv = s3d && s3d.dataUrl
+        ? '<span class="av av-3d" style="width:30px;height:30px"><img src="' + s3d.dataUrl + '" alt="내 3D 캐릭터"></span>'
+        : CH.avatarHtml(S.profile.animal, S.profile.equipped, 30);
       right += '<button class="me-chip" data-action="nav" data-route="shelf" type="button" aria-label="내 책장으로">' +
-        CH.avatarHtml(S.profile.animal, S.profile.equipped, 30) + '<span class="me-pts">' + num(S.profile.points) + 'P</span></button>';
+        topAv + '<span class="me-pts">' + num(S.profile.points) + 'P</span></button>';
     }
     el.innerHTML = '<a class="brand" href="#/feed" aria-label="책갈피 홈">' +
       '<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6.5 4.5h8a1.5 1.5 0 0 1 1.5 1.5v13.5l-5.5-3.6-5.5 3.6V6a1.5 1.5 0 0 1 1.5-1.5Z" fill="#F5B65C"/><path d="M9 8.5h4.5M9 11.5h4.5" stroke="#3E3428" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
@@ -736,11 +742,15 @@
     let cmtCount = 0; let tcmtCount = 0;
     list.forEach(function (e) { cmtCount += e.comments.filter(function (c) { return c.userId !== me.userId; }).length; if (e.teacherComment) tcmtCount++; });
     let html = '<section class="view view-shelf">';
-    html += '<div class="profile-card card"><div class="pc-av">' + avatar(me.animal, me.equipped, 96) + '</div>' +
+    const me3d = window.RC_STUDIO3D && window.RC_STUDIO3D.loadSaved(me.userId);
+    const shelfAv = me3d && me3d.dataUrl
+      ? '<span class="av av-3d" style="width:96px;height:96px"><img src="' + me3d.dataUrl + '" alt="내 3D 캐릭터"></span>'
+      : avatar(me.animal, me.equipped, 96);
+    html += '<div class="profile-card card"><div class="pc-av">' + shelfAv + '</div>' +
       '<div class="pc-info"><div class="pc-name">' + esc(me.nickname) + ' ' + levelChip(me.level) + '</div>' +
       '<div class="pc-sub">' + (me.teacherName ? teacherChip(me.teacherName) : '<span class="muted">담당 선생님 없음</span>') + '</div>' +
       '<div class="pc-pts"><strong>' + num(me.points) + 'P</strong> <span class="muted">남은 포인트</span><br><span class="muted">누적 ' + num(me.earnedPoints) + 'P</span></div></div>' +
-      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button><button type="button" class="btn btn-small btn-ghost danger pc-logout" data-action="logout">로그아웃</button><button type="button" class="link-btn danger pc-withdraw" data-action="withdraw-open" aria-label="계정 탈퇴하기">탈퇴하기</button></div></div>';
+      '<div class="pc-btns"><button type="button" class="btn btn-small btn-primary" data-action="nav" data-route="shop">꾸미기 상점</button><button type="button" class="btn btn-small btn-soft" data-action="nav" data-route="studio">🧊 3D 꾸미기</button><button type="button" class="btn btn-small btn-ghost" data-action="open-profile-edit">프로필 수정</button><button type="button" class="btn btn-small btn-ghost danger pc-logout" data-action="logout">로그아웃</button><button type="button" class="link-btn danger pc-withdraw" data-action="withdraw-open" aria-label="계정 탈퇴하기">탈퇴하기</button></div></div>';
     html += rewardsHtml();
     html += '<div class="stat-row"><div class="stat"><strong>' + ok.length + '</strong><span>읽은 책</span></div><div class="stat"><strong>' + cmtCount + '</strong><span>받은 댓글</span></div><div class="stat"><strong>' + tcmtCount + '</strong><span>선생님 코멘트</span></div></div>';
     html += '<div class="sec-head"><h2 class="sec-title">내 책장</h2><span class="sec-count">' + list.length + '권</span></div>';
@@ -760,7 +770,8 @@
     let html = '<section class="view view-shop">' +
       '<div class="page-head with-back"><button type="button" class="back-btn" data-action="nav" data-route="shelf" aria-label="내 책장으로">←</button><h2>꾸미기 상점</h2><span class="pts-pill">🪙 ' + num(me.points) + 'P</span></div>' +
       '<div class="shop-preview card"><div class="sp-av">' + avatar(me.animal, me.equipped, 116) + '</div><div class="sp-info"><div class="sp-name">' + esc(me.nickname) + '</div><div class="sp-sub">' + levelChip(me.level) + (me.teacherName ? ' ' + teacherChip(me.teacherName) : '') + '</div>' +
-      '<p class="sp-hint">입어 보기: 아이템을 사면 바로 장착돼요.<br>동물 친구는 언제든 <strong>무료</strong>로 바꿀 수 있어요.</p></div></div>';
+      '<p class="sp-hint">입어 보기: 아이템을 사면 바로 장착돼요.<br>동물 친구는 언제든 <strong>무료</strong>로 바꿀 수 있어요.</p>' +
+      '<button type="button" class="btn btn-small btn-soft" style="margin-top:8px" data-action="nav" data-route="studio">🧊 3D 360° 스튜디오 열기</button></div></div>';
     html += '<div class="card animal-pick"><h3 class="sub-title">동물 친구 고르기 <span class="opt">무료</span></h3><div class="animal-grid">' + CH.ANIMALS.map(function (a) {
       const on = me.animal === a.id;
       return '<button type="button" class="animal-btn' + (on ? ' on' : '') + '" data-action="shop-animal" data-id="' + a.id + '" aria-pressed="' + on + '">' + avatar(a.id, {}, 46) + '<span>' + a.name + '</span></button>';
@@ -966,6 +977,63 @@
   /* ==========================================================
      렌더
      ========================================================== */
+  /* ==========================================================
+     3D 360° 캐릭터 스튜디오
+     ========================================================== */
+  function studioHtml() {
+    const me = S.profile;
+    const st = S.studio || { pose: 'stand', ride: '', yaw: 0.25, pitch: 0.14 };
+    const saved = window.RC_STUDIO3D && window.RC_STUDIO3D.loadSaved(me.userId);
+    const poses = (window.RC_STUDIO3D && window.RC_STUDIO3D.POSES) || [];
+    const rides = (window.RC_STUDIO3D && window.RC_STUDIO3D.RIDES) || [];
+    return '<section class="view view-studio">' +
+      '<div class="page-head with-back"><button type="button" class="back-btn" data-action="nav" data-route="shelf" aria-label="내 책장으로">←</button><h2>3D 캐릭터 스튜디오</h2></div>' +
+      '<div class="card studio-card">' +
+      '<div id="studio3d-stage" class="studio3d-stage" aria-label="3D 캐릭터 미리보기"></div>' +
+      '<p class="hint studio-hint">👆 손가락(마우스)으로 좌우·위아래 드래그해서 360도로 돌려 보세요!</p>' +
+      '<div class="studio-angles">' +
+      '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="0" data-pitch="0.12">앞모습</button>' +
+      '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="1.57" data-pitch="0.12">오른쪽</button>' +
+      '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="-1.57" data-pitch="0.12">왼쪽</button>' +
+      '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="3.14" data-pitch="0.14">뒷모습</button>' +
+      '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="0.4" data-pitch="0.65">위에서</button>' +
+      '</div>' +
+      '<h3 class="sub-title" style="margin-top:14px">자세 고르기</h3>' +
+      '<div class="seg seg3">' + poses.map(function (p) {
+        return '<button type="button" class="seg-btn' + (st.pose === p.id ? ' on' : '') + '" data-action="studio-pose" data-v="' + p.id + '">' + p.emoji + ' ' + p.name + '</button>';
+      }).join('') + '</div>' +
+      '<h3 class="sub-title" style="margin-top:14px">탈것 · 가구 <span class="opt">(자세 자동 맞춤)</span></h3>' +
+      '<div class="studio-rides">' + rides.map(function (r) {
+        return '<button type="button" class="chip-btn' + (st.ride === r.id ? ' on' : '') + '" data-action="studio-ride" data-v="' + r.id + '">' + r.emoji + ' ' + r.name + '</button>';
+      }).join('') + '</div>' +
+      '<div class="studio-actions">' +
+      '<button type="button" class="btn btn-primary btn-block" data-action="studio-save">📸 이 각도로 프로필 저장</button>' +
+      (saved ? '<button type="button" class="btn btn-ghost btn-block" data-action="studio-clear">기본 2D 캐릭터로 되돌리기</button>' : '') +
+      '</div>' +
+      '<p class="hint" style="text-align:center;margin-top:8px">현재 장착 중인 모자·안경·목도리·손 소품(응가 포함)이 그대로 3D로 반영돼요.</p>' +
+      '</div></section>';
+  }
+
+  function mountStudioIfNeeded() {
+    if (S.view !== 'studio') {
+      if (window.RC_STUDIO3D) window.RC_STUDIO3D.dispose();
+      S.studioApi = null;
+      return;
+    }
+    const stage = $('#studio3d-stage');
+    if (!stage || !window.RC_STUDIO3D || !S.profile) return;
+    const saved = window.RC_STUDIO3D.loadSaved(S.profile.userId);
+    if (!S.studio) S.studio = { pose: (saved && saved.pose) || 'stand', ride: (saved && saved.ride) || '', yaw: (saved && saved.yaw) || 0.25, pitch: (saved && saved.pitch) || 0.14 };
+    S.studioApi = window.RC_STUDIO3D.mount(stage, {
+      animal: S.profile.animal,
+      equipped: S.profile.equipped || {},
+      pose: S.studio.pose,
+      ride: S.studio.ride,
+      yaw: S.studio.yaw,
+      pitch: S.studio.pitch,
+    });
+  }
+
   function viewHtml() {
     if (!S.profile && S.view !== 'teacher') return '';
     const v = S.view;
@@ -977,6 +1045,7 @@
     if (v === 'hall') return hallHtml();
     if (v === 'shelf') return shelfHtml();
     if (v === 'shop') return shopHtml();
+    if (v === 'studio') return studioHtml();
     if (v === 'teacher') return teacherHtml();
     return feedHtml();
   }
@@ -988,6 +1057,7 @@
     $('#modal-root').innerHTML = modalHtml();
     renderTopbar(); renderNav();
     if (S.view === 'write' && S.writeTab === 'write') updateWriteUI();
+    mountStudioIfNeeded();
     computeNewCount(); renderNav();
     if (!keepScroll) window.scrollTo(0, 0);
   }
@@ -997,7 +1067,7 @@
      ========================================================== */
   function currentRoute() {
     const h = location.hash.replace(/^#\/?/, '').split('?')[0];
-    return ['feed', 'write', 'recommend', 'hall', 'shelf', 'shop', 'teacher'].indexOf(h) >= 0 ? h : 'feed';
+    return ['feed', 'write', 'recommend', 'hall', 'shelf', 'shop', 'studio', 'teacher'].indexOf(h) >= 0 ? h : 'feed';
   }
   function nav(route) {
     const target = '#/' + route;
@@ -1147,6 +1217,54 @@
     'buy-confirm': function (el) { buyConfirm(el.dataset.id); },
     'equip-item': function (el) { equipItem(el.dataset.id); },
     'unequip-item': function (el) { unequipItem(el.dataset.slot); },
+
+    /* 3D 360° 스튜디오 */
+    'studio-angle': function (el) {
+      const yaw = Number(el.dataset.yaw || 0);
+      const pitch = Number(el.dataset.pitch || 0.14);
+      S.studio.yaw = yaw; S.studio.pitch = pitch;
+      if (S.studioApi) S.studioApi.setAngle(yaw, pitch);
+    },
+    'studio-pose': function (el) {
+      S.studio.pose = el.dataset.v;
+      if (S.studioApi) {
+        S.studioApi.setPose(S.studio.pose);
+        document.querySelectorAll('[data-action="studio-pose"]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === S.studio.pose); });
+      }
+    },
+    'studio-ride': function (el) {
+      const r = el.dataset.v || '';
+      S.studio.ride = r;
+      const meta = (window.RC_STUDIO3D.RIDES || []).find(function (x) { return x.id === r; });
+      if (meta && meta.defaultPose) S.studio.pose = meta.defaultPose;
+      if (S.studioApi) {
+        S.studioApi.setRide(r);
+        document.querySelectorAll('[data-action="studio-ride"]').forEach(function (b) { b.classList.toggle('on', (b.dataset.v || '') === r); });
+        document.querySelectorAll('[data-action="studio-pose"]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === S.studio.pose); });
+      }
+    },
+    'studio-save': function () {
+      if (!S.studioApi || !S.profile) return;
+      try {
+        const dataUrl = S.studioApi.capture();
+        const st = S.studioApi.state;
+        const ok = window.RC_STUDIO3D.saveSnapshot(S.profile.userId, {
+          dataUrl: dataUrl, pose: st.pose, ride: st.ride, yaw: st.yaw, pitch: st.pitch,
+          animal: S.profile.animal, savedAt: new Date().toISOString(),
+        });
+        if (!ok) { toast('저장 공간이 부족해 프로필 사진을 저장하지 못했어요.'); return; }
+        renderTopbar();
+        toast('지금 각도·자세로 3D 프로필을 저장했어요! 📸');
+        nav('shelf');
+      } catch (e) { toast(friendly(e)); }
+    },
+    'studio-clear': function () {
+      if (!S.profile) return;
+      window.RC_STUDIO3D.clearSnapshot(S.profile.userId);
+      renderTopbar();
+      toast('기본 2D 캐릭터로 되돌렸어요.');
+      render(true);
+    },
 
     /* 선생님 */
     'teacher-login': function () { teacherLogin(); },

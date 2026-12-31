@@ -1,10 +1,12 @@
 /* 책갈피 서비스 워커 — 최신 코드 우선(network-first) + 오프라인 아이콘/셸 fallback */
-const CACHE = 'bookmark-v2-20261231';
+const CACHE = 'bookmark-v2-20261231-3d';
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css',
   '/characters.js',
+  '/vendor/three.min.js',
+  '/studio3d.js',
   '/store.js',
   '/app.js',
   '/manifest.json',

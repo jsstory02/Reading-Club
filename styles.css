@@ -636,3 +636,13 @@ h1, h2, h3, p { margin: 0; }
 .install-btn { white-space: nowrap; }
 .mode-pill.install-btn { background: #FFF2CF; color: #5D4318; border: 1px solid #E8C97A; font-weight: 700; }
 .ts-pw { margin-top: 4px; font-size: 11px; padding: 4px 8px; }
+
+/* 2026-12-31 2단계: 3D 360° 스튜디오 */
+.av-3d { overflow: hidden; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #FAF1DF; }
+.av-3d img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.studio-card { padding: 16px; }
+.studio3d-stage { width: 100%; max-width: 340px; min-height: 290px; margin: 0 auto; border-radius: 24px; overflow: hidden; cursor: grab; background: #FAF1DF; }
+.studio3d-stage:active { cursor: grabbing; }
+.studio-hint { text-align: center; margin: 10px 0 8px; }
+.studio-angles, .studio-rides { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.studio-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
