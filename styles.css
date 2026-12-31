@@ -630,3 +630,9 @@ h1, h2, h3, p { margin: 0; }
   .animal-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .seg-btn { font-size: 12.5px; }
 }
+
+/* 2026-12-31 업데이트: 온보딩 모드 전환 · 앱 설치 버튼 · 선생님 비번 초기화 */
+.onb-mode { margin-bottom: 14px; }
+.install-btn { white-space: nowrap; }
+.mode-pill.install-btn { background: #FFF2CF; color: #5D4318; border: 1px solid #E8C97A; font-weight: 700; }
+.ts-pw { margin-top: 4px; font-size: 11px; padding: 4px 8px; }

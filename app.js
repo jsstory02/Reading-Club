@@ -41,7 +41,8 @@
     modal: null,
     teacher: null,
     ui: { expandedReviews: {}, expandedComments: {}, commentDrafts: {} },
-    onb: { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' },
+    onb: { mode: 'signup', nickname: '', password: '', password2: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' },
+    installPrompt: null,
     seen: {},
     busy: false,
     view: 'feed',
@@ -87,9 +88,17 @@
     return route;
   }
 
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  }
+  function renderInstallBtn(compact) {
+    if (isStandalone()) return '';
+    return '<button type="button" class="' + (compact ? 'mode-pill' : 'btn btn-small btn-ghost') + ' install-btn" data-action="install-app">📲 앱 설치</button>';
+  }
   function renderTopbar() {
     const el = $('#topbar'); if (!el) return;
     let right = '';
+    if (!isStandalone()) right += renderInstallBtn(true);
     if (S.mode === 'local') right += '<button class="mode-pill local" data-action="open-info" type="button">이 기기 저장</button>';
     if (S.profile) {
       right += '<button class="me-chip" data-action="nav" data-route="shelf" type="button" aria-label="내 책장으로">' +
@@ -231,17 +240,32 @@
       '<h1>책갈피</h1><p>읽은 책을 기록하고<br>동물 친구를 꾸며 보세요!</p></div>' +
       picker +
       '<div class="card onb-card">' +
-      '<label class="f-label" for="onb-nick">내 이름 (별명)</label><input id="onb-nick" class="f-input" maxlength="10" placeholder="예: 서우" value="' + esc(o.nickname) + '" autocomplete="off">' +
-      '<label class="f-label">학교</label><div class="seg seg2" role="group"><button type="button" class="seg-btn' + (o.level === 'elementary' ? ' on' : '') + '" data-action="onb-level" data-v="elementary">초등학교</button><button type="button" class="seg-btn' + (o.level === 'middle' ? ' on' : '') + '" data-action="onb-level" data-v="middle">중학교</button></div>' +
-      '<label class="f-label" for="onb-teacher">담당 선생님 <span class="opt">(선택)</span></label><select id="onb-teacher" class="f-input f-select">' + teacherOptions(o.teacherName, true) + '</select>' +
-      '<label class="f-label">함께할 동물 친구 <span class="opt">(언제든 무료로 바꿀 수 있어요)</span></label>' +
-      '<div class="animal-grid onb-animals">' + CH.ANIMALS.map(function (a) {
-        const on = o.animal === a.id;
-        return '<button type="button" class="animal-btn' + (on ? ' on' : '') + '" data-action="onb-animal" data-id="' + a.id + '" aria-pressed="' + on + '">' + avatar(a.id, {}, 54) + '<span>' + a.name + '</span></button>';
-      }).join('') + '</div>' +
-      (o.err ? '<p class="form-err">' + esc(o.err) + '</p>' : '') +
-      '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="onb-submit"' + (o.busy ? ' disabled' : '') + '>' + (o.busy ? '만드는 중…' : '책갈피 시작하기') + '</button>' +
-      '<p class="onb-foot">포인트를 모아 모자 · 안경 · 소품 · 배경으로 꾸밀 수 있어요.</p>' +
+      '<div class="seg seg2 onb-mode" role="tablist">' +
+      '<button type="button" class="seg-btn' + (o.mode !== 'login' ? ' on' : '') + '" data-action="onb-mode" data-v="signup">처음이에요</button>' +
+      '<button type="button" class="seg-btn' + (o.mode === 'login' ? ' on' : '') + '" data-action="onb-mode" data-v="login">로그인</button>' +
+      '</div>' +
+      (o.mode === 'login' ? (
+        '<label class="f-label" for="onb-nick">내 이름 (별명)</label><input id="onb-nick" class="f-input" maxlength="12" placeholder="가입한 이름 입력" value="' + esc(o.nickname) + '" autocomplete="username">' +
+        '<label class="f-label" for="onb-pw">비밀번호</label><input id="onb-pw" class="f-input" type="password" maxlength="12" placeholder="비밀번호 4~12자" value="' + esc(o.password || '') + '" autocomplete="current-password">' +
+        (o.err ? '<p class="form-err">' + esc(o.err) + '</p>' : '') +
+        '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="onb-submit"' + (o.busy ? ' disabled' : '') + '>' + (o.busy ? '들어가는 중…' : '책갈피 로그인') + '</button>' +
+        '<p class="onb-foot">비밀번호를 잊어버렸다면 담당 선생님께 초기화를 부탁해 주세요.</p>'
+      ) : (
+        '<label class="f-label" for="onb-nick">내 이름 (별명)</label><input id="onb-nick" class="f-input" maxlength="12" placeholder="예: 서우" value="' + esc(o.nickname) + '" autocomplete="username">' +
+        '<label class="f-label" for="onb-pw">비밀번호 <span class="opt">(4~12자 · 다른 사람이 내 이름으로 못 들어와요)</span></label><input id="onb-pw" class="f-input" type="password" maxlength="12" placeholder="예: 1234 또는 영문+숫자" value="' + esc(o.password || '') + '" autocomplete="new-password">' +
+        '<label class="f-label" for="onb-pw2">비밀번호 확인</label><input id="onb-pw2" class="f-input" type="password" maxlength="12" placeholder="비밀번호를 한 번 더 입력" value="' + esc(o.password2 || '') + '" autocomplete="new-password">' +
+        '<label class="f-label">학교</label><div class="seg seg2" role="group"><button type="button" class="seg-btn' + (o.level === 'elementary' ? ' on' : '') + '" data-action="onb-level" data-v="elementary">초등학교</button><button type="button" class="seg-btn' + (o.level === 'middle' ? ' on' : '') + '" data-action="onb-level" data-v="middle">중학교</button></div>' +
+        '<label class="f-label" for="onb-teacher">담당 선생님 <span class="opt">(선택)</span></label><select id="onb-teacher" class="f-input f-select">' + teacherOptions(o.teacherName, true) + '</select>' +
+        '<label class="f-label">함께할 동물 친구 <span class="opt">(언제든 무료로 바꿀 수 있어요)</span></label>' +
+        '<div class="animal-grid onb-animals">' + CH.ANIMALS.map(function (a) {
+          const on = o.animal === a.id;
+          return '<button type="button" class="animal-btn' + (on ? ' on' : '') + '" data-action="onb-animal" data-id="' + a.id + '" aria-pressed="' + on + '">' + avatar(a.id, {}, 54) + '<span>' + a.name + '</span></button>';
+        }).join('') + '</div>' +
+        (o.err ? '<p class="form-err">' + esc(o.err) + '</p>' : '') +
+        '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="onb-submit"' + (o.busy ? ' disabled' : '') + '>' + (o.busy ? '만드는 중…' : '책갈피 시작하기') + '</button>' +
+        '<p class="onb-foot">포인트를 모아 모자 · 안경 · 소품 · 배경으로 꾸밀 수 있어요.</p>'
+      )) +
+      (!isStandalone() ? '<div style="margin-top:8px;text-align:center;">' + renderInstallBtn(false) + '</div>' : '') +
       '<button type="button" class="onb-teacher-link" data-action="nav" data-route="teacher">선생님으로 들어가기 →</button>' +
       '</div></section>';
     renderTopbar(); renderNav();
@@ -257,11 +281,28 @@
     const o = S.onb;
     if (o.busy) return;
     const nick = String(o.nickname || '').trim();
+    const pw = String(o.password || '').trim();
     if (nick.length < 1) { o.err = '이름을 써 주세요.'; renderOnboard(); return; }
+    if (pw.length < 4 || pw.length > 12) { o.err = '비밀번호는 4~12자로 입력해 주세요.'; renderOnboard(); return; }
+    if (o.mode === 'login') {
+      o.busy = true; o.err = ''; renderOnboard();
+      try {
+        const res = await S.store.studentLogin(nick, pw);
+        if (!res.ok) { o.err = res.message || '로그인하지 못했어요.'; o.busy = false; renderOnboard(); return; }
+        S.profile = res.profile || (await S.store.getMe());
+        S.seen = loadSeen();
+        toast('다시 만나서 반가워요, ' + S.profile.nickname + '님! 🎉');
+        await refreshFeed();
+        nav('feed');
+      } catch (e) { o.err = friendly(e); o.busy = false; renderOnboard(); }
+      return;
+    }
+    const pw2 = String(o.password2 || '').trim();
+    if (pw !== pw2) { o.err = '비밀번호 확인이 서로 달라요.'; renderOnboard(); return; }
     o.busy = true; o.err = '';
     renderOnboard();
     try {
-      S.profile = await S.store.createProfile({ nickname: nick, level: o.level, animal: o.animal, teacherName: o.teacherName || '' });
+      S.profile = await S.store.createProfile({ nickname: nick, level: o.level, animal: o.animal, teacherName: o.teacherName || '', password: pw });
       S.seen = { ts: 0 };
       toast('환영해요, ' + S.profile.nickname + '님! 🎉');
       await refreshFeed();
@@ -406,11 +447,18 @@
     const brk = $('#pts-break');
     if (brk) brk.textContent = '기본 ' + C.ENTRY_BASE + 'P' + (sentOk ? ' + 문장 ' + C.SENTENCE_BONUS + 'P' : '') + (bonus ? ' + 길게 ' + C.LONG_BONUS + 'P' : '');
     const btn = $('#btn-submit');
-    if (btn) { const dis = !wf.book || count < lv.min || wf.busy; btn.disabled = dis; btn.textContent = wf.busy ? '등록하는 중…' : '인증 등록하기'; }
+    if (btn) {
+      const dis = !wf.book || count < lv.min || wf.busy;
+      btn.disabled = dis;
+      if (wf.busy) btn.textContent = '등록하는 중…';
+      else if (!wf.book) btn.textContent = '1단계: 책을 먼저 골라 주세요';
+      else if (count < lv.min) btn.textContent = (lv.min - count) + '자 더 쓰면 등록 가능';
+      else btn.textContent = '인증 등록하기';
+    }
     const sc = $('#cnt-sentence'); if (sc) sc.textContent = String(C.charCount(wf.sentence));
   }
 
-  /* ---------- 책 검색 (Google Books → Open Library) ---------- */
+  /* ---------- 책 검색 (내장 추천도서 689권 우선 → Open Library → Google Books) ---------- */
   async function fetchJson(url, ms) {
     const ctrl = new AbortController();
     const t = setTimeout(function () { ctrl.abort(); }, ms || 8000);
@@ -428,29 +476,42 @@
       const k = C.normTitle(b.title) + '|' + String(b.author || '').slice(0, 6);
       if (!b.title || seen[k]) return; seen[k] = 1; out.push(b);
     }
-    let googleOk = false;
-    try {
-      const data = await fetchJson('https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&maxResults=14&printType=books');
-      (data.items || []).forEach(function (it) {
-        const v = it.volumeInfo || {};
-        let cover = (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || '';
-        cover = String(cover).replace(/^http:\/\//, 'https://').replace(/&zoom=\d/, '&zoom=2');
-        push({ title: cleanGoogleTitle(v.title), subtitle: v.subtitle || '', author: (v.authors || []).join(', '), publisher: v.publisher || '', year: v.publishedDate ? String(v.publishedDate).slice(0, 4) : '', coverUrl: cover, source: 'google' });
+    // 1) 내장 추천도서 689권에서 즉시 검색 (오프라인 안전 · 알라딘 실물 표지)
+    const nq = C.normTitle(q);
+    if (nq && window.RC_RECOMMENDED && Array.isArray(window.RC_RECOMMENDED.books)) {
+      window.RC_RECOMMENDED.books.forEach(function (b) {
+        const hay = C.normTitle((b.t || '') + ' ' + (b.a || '') + ' ' + (b.p || ''));
+        if (hay.indexOf(nq) >= 0) {
+          push({ title: b.t, subtitle: '', author: b.a || '', publisher: b.p || '', year: b.yr ? String(b.yr) : '', coverUrl: b.cv || '', source: 'recommended' });
+        }
       });
-      googleOk = true;
-    } catch (e) { /* 다음 소스 시도 */ }
-    if (out.length < 3) {
+    }
+    // 2) 결과가 적으면 Open Library 검색 보강
+    let extOk = false;
+    if (out.length < 6) {
       try {
-        const q2 = q + (out.length === 0 ? '' : '');
-        const data = await fetchJson('https://openlibrary.org/search.json?limit=12&fields=title,author_name,first_publish_year,publisher,cover_i&q=' + encodeURIComponent(q2));
+        const data = await fetchJson('https://openlibrary.org/search.json?limit=12&fields=title,author_name,first_publish_year,publisher,cover_i&q=' + encodeURIComponent(q), 6500);
         (data.docs || []).forEach(function (d) {
           if (!d.title) return;
-          if (d.author_name && d.author_name.length && !/[\uac00-\ud7af]/.test(d.title)) return; /* 한글 책 아니면 건너뜀 */
           push({ title: d.title, subtitle: '', author: (d.author_name || []).slice(0, 2).join(', '), publisher: (d.publisher || [])[0] || '', year: d.first_publish_year ? String(d.first_publish_year) : '', coverUrl: d.cover_i ? ('https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg') : '', source: 'openlibrary' });
         });
+        extOk = true;
       } catch (e2) { /* 무시 */ }
     }
-    if (!googleOk && out.length === 0) throw new Error('지금은 책 검색 서버에 연결할 수 없어요. 아래 “직접 입력”으로 기록해 주세요.');
+    // 3) 여전히 적으면 Google Books 보조 시도 (429 한도 초과 시 조용히 무시)
+    if (out.length < 4) {
+      try {
+        const data = await fetchJson('https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&maxResults=12&printType=books', 5500);
+        (data.items || []).forEach(function (it) {
+          const v = it.volumeInfo || {};
+          let cover = (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || '';
+          cover = String(cover).replace(/^http:\/\//, 'https://').replace(/&zoom=\d/, '&zoom=2');
+          push({ title: cleanGoogleTitle(v.title), subtitle: v.subtitle || '', author: (v.authors || []).join(', '), publisher: v.publisher || '', year: v.publishedDate ? String(v.publishedDate).slice(0, 4) : '', coverUrl: cover, source: 'google' });
+        });
+        extOk = true;
+      } catch (e) { /* 429 등 외부 한도 초과는 추천도서 결과로 대체 */ }
+    }
+    if (!extOk && out.length === 0) throw new Error('찾는 책이 추천 목록에 없어요. 아래 “직접 입력”으로 기록해 주세요!');
     return out.slice(0, 14);
   }
 
@@ -723,7 +784,7 @@
       }
       return '<div class="shop-item card' + (equipped ? ' on' : '') + (owned ? ' owned' : '') + '"><div class="si-prev">' + avatar(me.animal, prev, 78) + '</div><div class="si-name">' + esc(it.name) + '</div><div class="si-bottom">' + bottom + '</div></div>';
     }).join('') + '</div>';
-    html += '<p class="shop-tip">포인트는 독서 인증(+100P) · 기억에 남는 문장(+20P) · 길게 쓰기(+30P) · 친구 댓글(+5P, 하루 5번)으로 모아요.</p>';
+    html += '<p class="shop-tip">포인트는 독서 인증(+' + C.ENTRY_BASE + 'P) · 기억에 남는 문장(+' + C.SENTENCE_BONUS + 'P) · 길게 쓰기(+' + C.LONG_BONUS + 'P) · 친구 댓글(+' + C.COMMENT_POINT + 'P, 하루 ' + C.COMMENT_DAILY_MAX + '번)으로 모아요.</p>';
     html += '</section>';
     return html;
   }
@@ -798,6 +859,7 @@
       html += '<div class="card t-students">' + (d.students.length ? d.students.map(function (s) {
         return '<div class="t-student"><div class="ts-av">' + avatar(s.animal, s.equipped, 44) + '</div><div class="ts-info"><div class="ts-name">' + esc(s.nickname) + ' ' + levelChip(s.level) + '</div><div class="ts-meta">' + (s.teacherName ? esc(s.teacherName) + ' 쌤 반' : '<span class="muted">담당 선생님 없음</span>') + ' · 최근 인증 ' + (s.lastEntryAt ? fmtDate(s.lastEntryAt) : '없음') + '</div></div>' +
           '<div class="ts-right"><div class="ts-nums"><strong>' + s.books + '권</strong><span>' + num(s.earnedPoints) + 'P 누적</span><span>' + num(s.points) + 'P 남음</span></div>' +
+          '<button type="button" class="btn btn-small btn-ghost ts-pw" data-action="teacher-student-pw" data-id="' + esc(s.userId) + '" data-name="' + esc(s.nickname) + '">비번 초기화</button>' +
           '<button type="button" class="btn btn-small btn-ghost danger ts-del" data-action="teacher-student-delete-open" data-id="' + esc(s.userId) + '" aria-label="' + esc(s.nickname) + ' 학생 삭제">삭제</button></div></div>';
       }).join('') : '<p class="hint">아직 학생이 없어요.</p>') + '</div>';
     } else if (t.tab === 'rewards') {
@@ -869,7 +931,7 @@
       const p = S.profile;
       const isLocal = S.mode === 'local';
       inner = '<h3 class="modal-title">프로필 수정</h3>' +
-        '<label class="f-label" for="pe-nick">이름 (별명)</label><input id="pe-nick" class="f-input" maxlength="10" value="' + esc(p.nickname) + '" autocomplete="off">' +
+        '<label class="f-label" for="pe-nick">이름 (별명)</label><input id="pe-nick" class="f-input" maxlength="12" value="' + esc(p.nickname) + '" autocomplete="off">' +
         '<label class="f-label">학교</label><div class="seg seg2"><button type="button" class="seg-btn' + (p.level === 'elementary' ? ' on' : '') + '" data-action="pe-level" data-v="elementary">초등학교</button><button type="button" class="seg-btn' + (p.level === 'middle' ? ' on' : '') + '" data-action="pe-level" data-v="middle">중학교</button></div>' +
         '<label class="f-label" for="pe-teacher">담당 선생님 <span class="opt">(선택)</span></label><select id="pe-teacher" class="f-input f-select">' + teacherOptions(p.teacherName, true) + '</select>' +
         '<label class="f-label">동물 친구 <span class="opt">(무료로 바꿀 수 있어요)</span></label><div class="animal-grid">' + CH.ANIMALS.map(function (a) {
@@ -980,6 +1042,8 @@
     'retry-cloud': function () { localStorage.removeItem('rc_force_local'); location.href = location.pathname + '#/feed'; location.reload(); },
 
     /* 온보딩 */
+    'install-app': function () { triggerInstall(); },
+    'onb-mode': function (el) { S.onb.mode = el.dataset.v; S.onb.err = ''; renderOnboard(); },
     'onb-pick': function (el) { switchLocalProfile(el.dataset.id); },
     'onb-level': function (el) { S.onb.level = el.dataset.v; renderOnboard(); },
     'onb-animal': function (el) { S.onb.animal = el.dataset.id; renderOnboard(); },
@@ -1069,8 +1133,7 @@
     },
     'local-add-friend': function () {
       if (S.mode !== 'local') return;
-      S.modal = null; S.profile = null; S.onb = { nickname: '', level: 'elementary', teacherName: S.teachers[0] ? S.teachers[0].name : '', animal: CH.ANIMALS[Math.floor(Math.random() * CH.ANIMALS.length)].id, busy: false, err: '' };
-      window.localStorage.removeItem('rc_local_v2_current'); // no-op
+      S.modal = null; S.profile = null; S.onb = { mode: 'signup', nickname: '', password: '', password2: '', level: 'elementary', teacherName: S.teachers[0] ? S.teachers[0].name : '', animal: CH.ANIMALS[Math.floor(Math.random() * CH.ANIMALS.length)].id, busy: false, err: '' };
       // 현재 친구를 유지한 채 새 프로필을 만든다
       S.store.data.currentUserId = null; S.store._save();
       $('#modal-root').innerHTML = '';
@@ -1093,6 +1156,18 @@
       if (S.profile) nav('feed'); else render();
     },
     'teacher-tab': function (el) { const t = teacherState(); t.tab = el.dataset.v; t.rewardForm = null; render(true); },
+    'teacher-student-pw': function (el) {
+      const t = teacherState();
+      const sid = el.dataset.id; const sname = el.dataset.name || '';
+      const newPw = window.prompt('“' + sname + '” 학생의 새 비밀번호(4~12자)를 입력해 주세요.', '1234');
+      if (newPw === null) return;
+      const clean = String(newPw).trim();
+      if (clean.length < 4 || clean.length > 12) { toast('비밀번호는 4~12자로 입력해 주세요.'); return; }
+      withBusy(async function () {
+        await S.store.teacherResetStudentPw(t.name, t.code, sid, clean);
+        toast('“' + sname + '” 학생 비밀번호를 “' + clean + '”으로 바꿨어요.');
+      });
+    },
     'teacher-student-delete-open': function (el) {
       const t = teacherState(); const d = t.dash; if (!d) return;
       const s = (d.students || []).find(function (x) { return x.userId === el.dataset.id; }); if (!s) return;
@@ -1227,8 +1302,8 @@
       S.ui.commentDrafts[entryId] = '';
       S.ui.expandedComments[entryId] = true;
       S.profile = (await S.store.getMe()) || S.profile;
-      if (res.points > 0) toast('댓글 등록! +' + res.points + 'P (오늘 ' + res.rewardedToday + '/' + (res.dailyMax || 5) + ')');
-      else toast('댓글을 남겼어요. 오늘 댓글 포인트는 다 받았어요 (하루 5번까지 +5P)');
+      if (res.points > 0) toast('댓글 등록! +' + res.points + 'P (오늘 ' + res.rewardedToday + '/' + (res.dailyMax || C.COMMENT_DAILY_MAX) + ')');
+      else toast('댓글을 남겼어요. 오늘 댓글 포인트는 다 받았어요 (하루 ' + C.COMMENT_DAILY_MAX + '번까지 +' + C.COMMENT_POINT + 'P)');
       render(true);
     } catch (err) { toast(friendly(err)); }
     finally { S.busy = false; }
@@ -1299,6 +1374,8 @@
     const el = ev.target;
     if (!el || !el.dataset) return;
     if (el.id === 'onb-nick') { S.onb.nickname = el.value; return; }
+    if (el.id === 'onb-pw') { S.onb.password = el.value; return; }
+    if (el.id === 'onb-pw2') { S.onb.password2 = el.value; return; }
     if (el.id === 'book-q') { S.wf.searchQ = el.value; return; }
     if (el.id === 'rec-q') { S.rec.q = el.value; clearTimeout(onRoute._recT); return; }
     const di = el.dataset.input;
@@ -1333,7 +1410,7 @@
     if (!el || !el.dataset) return;
     if (el.id === 'book-q') { ev.preventDefault(); doBookSearch(); }
     else if (el.dataset.commentInput) { ev.preventDefault(); sendComment(el.dataset.commentInput); }
-    else if (el.id === 'onb-nick') { ev.preventDefault(); submitOnboard(); }
+    else if (el.id === 'onb-nick' || el.id === 'onb-pw' || el.id === 'onb-pw2') { ev.preventDefault(); submitOnboard(); }
     else if (el.id === 'rec-q') { ev.preventDefault(); render(true); }
   });
 
@@ -1359,7 +1436,7 @@
       S.rank = { period: 'all', metric: 'books', rows: null, loadingKey: '' };
       S.ui = { expandedReviews: {}, expandedComments: {}, commentDrafts: {} };
       S.modal = null; S.wf = newWf();
-      S.onb = { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
+      S.onb = { mode: 'login', nickname: '', password: '', password2: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
       toast('로그아웃했어요.');
       if (location.hash === '#/feed') { await onRoute(); } else { location.hash = '#/feed'; }
     });
@@ -1374,7 +1451,7 @@
       S.rank = { period: 'all', metric: 'books', rows: null, loadingKey: '' };
       S.ui = { expandedReviews: {}, expandedComments: {}, commentDrafts: {} };
       S.modal = null; S.wf = newWf(); S.seen = {};
-      S.onb = { nickname: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
+      S.onb = { mode: 'signup', nickname: '', password: '', password2: '', level: 'elementary', teacherName: '', animal: 'cat', busy: false, err: '' };
       const mr = $('#modal-root'); if (mr) mr.innerHTML = '';
       toast('탈퇴했어요. 그동안 책갈피와 함께해 줘서 고마워요 🌱');
       if (location.hash === '#/feed') { await onRoute(); } else { location.hash = '#/feed'; }
@@ -1453,6 +1530,31 @@
   }
 
   window.RC_APP = { S: S, render: render, onRoute: onRoute, toast: toast, refreshFeed: refreshFeed, reload: async function () { S.profile = await S.store.getMe(); S.myEntries = null; S.rank.loadingKey = ''; await onRoute(); } };
+
+  async function triggerInstall() {
+    if (S.installPrompt) {
+      try {
+        S.installPrompt.prompt();
+        const choice = await S.installPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') { toast('홈 화면에 책갈피 앱이 추가됐어요! 🎉'); S.installPrompt = null; renderTopbar(); }
+      } catch (e) { toast('브라우저 메뉴에서 “홈 화면에 추가”를 눌러 주세요.'); }
+      return;
+    }
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    if (isIOS) toast('아이폰은 아래 공유(□↑) 버튼 → “홈 화면에 추가”를 눌러 주세요.');
+    else toast('브라우저 오른쪽 위 메뉴(⋮) → “앱 설치” 또는 “홈 화면에 추가”를 눌러 주세요!');
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    S.installPrompt = e;
+    renderTopbar();
+  });
+  window.addEventListener('appinstalled', function () {
+    S.installPrompt = null;
+    toast('책갈피 앱 설치 완료! 홈 화면에서 바로 열어 보세요 🎉');
+    renderTopbar();
+  });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

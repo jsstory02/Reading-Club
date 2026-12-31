@@ -16,10 +16,10 @@
       elementary: { label: '초등', min: 80, bonusAt: 150, minText: '80자', bonusText: '150자' },
       middle: { label: '중등', min: 150, bonusAt: 250, minText: '150자', bonusText: '250자' },
     },
-    ENTRY_BASE: 100,
-    SENTENCE_BONUS: 20,
-    LONG_BONUS: 30,
-    COMMENT_POINT: 5,
+    ENTRY_BASE: 50,
+    SENTENCE_BONUS: 10,
+    LONG_BONUS: 15,
+    COMMENT_POINT: 3,
     COMMENT_DAILY_MAX: 5,
     COMMENT_DAILY_TOTAL: 20,
     REACTIONS: ['❤️', '👍', '✨'],
@@ -137,12 +137,46 @@
     async getMe() { return clone(this._me()); }
     async createProfile(f) {
       const v = this._checkProfileFields(f);
-      if (this.data.profiles.some(function (p) { return p.nickname.toLowerCase() === v.nickname.toLowerCase(); })) throw new Error('이미 같은 이름을 쓰는 친구가 있어요. 다른 이름으로 해 주세요.');
-      const p = { userId: 'u_' + uuid(), nickname: v.nickname, level: v.level, teacherName: v.teacherName, animal: v.animal, points: 0, earnedPoints: 0, owned: [], equipped: {}, createdAt: nowIso(), updatedAt: nowIso() };
+      const pw = String(f.password || '').trim();
+      if (pw.length < 4 || pw.length > 12) throw new Error('비밀번호는 4~12자로 정해 주세요.');
+      if (this.data.profiles.some(function (p) { return p.nickname.toLowerCase() === v.nickname.toLowerCase(); })) throw new Error('이미 같은 이름을 쓰는 친구가 있어요. 로그인하거나 다른 이름으로 해 주세요.');
+      const p = { userId: 'u_' + uuid(), nickname: v.nickname, level: v.level, teacherName: v.teacherName, animal: v.animal, passwordHash: await makeTeacherHash(pw), points: 0, earnedPoints: 0, owned: [], equipped: {}, createdAt: nowIso(), updatedAt: nowIso() };
       this.data.profiles.push(p);
       this.data.currentUserId = p.userId;
       this._save();
       return clone(p);
+    }
+    async studentLogin(nickname, password) {
+      const n = String(nickname || '').trim();
+      const pw = String(password || '').trim();
+      const p = this.data.profiles.find(function (x) { return x.nickname.toLowerCase() === n.toLowerCase(); });
+      if (!p) return { ok: false, message: '등록된 이름이 없어요. 처음이라면 “처음이에요”에서 가입해 주세요.' };
+      if (!p.passwordHash) {
+        if (pw.length < 4) return { ok: false, needSetup: true, message: '아직 비밀번호가 없어요. 사용할 비밀번호(4~12자)를 입력하고 다시 눌러 주세요.' };
+        p.passwordHash = await makeTeacherHash(pw);
+        this.data.currentUserId = p.userId; this._save();
+        return { ok: true, profile: clone(p) };
+      }
+      if (!(await verifyTeacherHash(pw, p.passwordHash))) return { ok: false, message: '비밀번호가 맞지 않아요. 잊어버렸다면 선생님께 초기화를 부탁해 주세요.' };
+      this.data.currentUserId = p.userId; this._save();
+      return { ok: true, profile: clone(p) };
+    }
+    async setStudentPassword(newPw) {
+      const me = this._me(); if (!me) throw new Error('먼저 로그인해 주세요.');
+      const pw = String(newPw || '').trim();
+      if (pw.length < 4 || pw.length > 12) throw new Error('비밀번호는 4~12자로 정해 주세요.');
+      me.passwordHash = await makeTeacherHash(pw); me.updatedAt = nowIso(); this._save();
+      return { ok: true };
+    }
+    async teacherResetStudentPw(name, code, studentId, newPw) {
+      const t = await this._requireTeacher(name, code);
+      const p = this._profileOf(studentId);
+      if (!p) throw new Error('학생을 찾을 수 없어요.');
+      if (!this._canManage(t, p)) throw new Error('담당 학생의 비밀번호만 초기화할 수 있어요.');
+      const pw = String(newPw || '').trim();
+      if (pw.length < 4 || pw.length > 12) throw new Error('새 비밀번호는 4~12자로 정해 주세요.');
+      p.passwordHash = await makeTeacherHash(pw); p.updatedAt = nowIso(); this._save();
+      return { ok: true, nickname: p.nickname };
     }
     async updateProfile(f) {
       const me = this._me(); if (!me) throw new Error('먼저 내 프로필을 만들어 주세요.');
@@ -562,11 +596,25 @@
     async rpc(name, args) { return this._rest('/rest/v1/rpc/' + name, { method: 'POST', body: args || {} }); }
     async select(qs) { return this._rest('/rest/v1/' + qs, { method: 'GET' }); }
 
-    async getMe() { const rows = await this.select('rc_profiles?user_id=eq.' + this.uid + '&select=*&limit=1'); return mapProfile(rows && rows[0]); }
+    async getMe() {
+      try {
+        const r = await this.rpc('rc_me', {});
+        if (r && r.user_id) return mapProfile(r);
+        if (r === null) return null;
+      } catch (e) { /* 아직 SQL 업데이트 전이면 기존 조회로 폴백 */ }
+      const rows = await this.select('rc_profiles?user_id=eq.' + this.uid + '&select=*&limit=1');
+      return mapProfile(rows && rows[0]);
+    }
     async createProfile(f) {
-      const r = await this.rpc('rc_create_profile', { p_nickname: f.nickname, p_level: f.level, p_animal: f.animal || 'cat', p_teacher_name: f.teacherName || '' });
+      const r = await this.rpc('rc_create_profile', { p_nickname: f.nickname, p_level: f.level, p_animal: f.animal || 'cat', p_teacher_name: f.teacherName || '', p_password: f.password || '' });
       return mapProfile(r);
     }
+    async studentLogin(nickname, password) {
+      const r = await this.rpc('rc_student_login', { p_nickname: nickname, p_password: password });
+      return { ok: !!r.ok, needSetup: !!r.need_setup, message: r.message || '', profile: r.profile ? mapProfile(r.profile) : null };
+    }
+    async setStudentPassword(newPw) { return this.rpc('rc_student_set_password', { p_new_password: newPw }); }
+    async teacherResetStudentPw(name, code, studentId, newPw) { return this.rpc('rc_teacher_reset_student_pw', { p_name: name, p_code: code, p_student_id: studentId, p_new_pw: newPw }); }
     async updateProfile(f) {
       const r = await this.rpc('rc_update_profile', { p_nickname: f.nickname, p_level: f.level, p_teacher_name: f.teacherName || '', p_animal: f.animal || 'cat' });
       return mapProfile(r);
@@ -584,7 +632,9 @@
       return (rows || []).map(mapEntryRow);
     }
     async loadMyEntries() {
-      const rows = await this.select('rc_entries?select=' + encodeURIComponent(this._entrySelect()) + '&user_id=eq.' + this.uid + '&order=created_at.desc&limit=200');
+      const me = await this.getMe();
+      const targetUid = (me && me.userId) || this.uid;
+      const rows = await this.select('rc_entries?select=' + encodeURIComponent(this._entrySelect()) + '&user_id=eq.' + targetUid + '&order=created_at.desc&limit=200');
       return (rows || []).map(mapEntryRow);
     }
     async submitEntry(f) {

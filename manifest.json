@@ -1,0 +1,32 @@
+{
+  "name": "책갈피 · 우리 반 독서 친구들",
+  "short_name": "책갈피",
+  "description": "아이들이 책을 읽고 소감을 남기면 포인트가 쌓이고, 귀여운 동물 친구를 꾸미는 독서 인증 앱.",
+  "start_url": "/#/feed",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#FBF3E4",
+  "background_color": "#FBF3E4",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

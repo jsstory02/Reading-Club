@@ -6,12 +6,17 @@
 <title>책갈피 · 우리 반 독서 친구들</title>
 <meta name="description" content="아이들이 책을 읽고 소감을 남기면 포인트가 쌓이고, 귀여운 동물 친구를 꾸미고, 선생님과 친구들이 함께 응원하는 독서 인증 앱.">
 <meta name="theme-color" content="#FBF3E4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="책갈피">
 <meta name="robots" content="noindex, nofollow">
 <meta property="og:title" content="책갈피 · 우리 반 독서 친구들">
 <meta property="og:description" content="읽은 책을 기록하고, 포인트로 동물 친구를 꾸며요!">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23FBF3E4'/%3E%3Cpath d='M9 7.5h14a1.5 1.5 0 0 1 1.5 1.5v15L16 19.4 7.5 24V9A1.5 1.5 0 0 1 9 7.5Z' fill='%23F5B65C' stroke='%233E3428' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M12 12h8M12 15.5h6' stroke='%233E3428' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23FBF3E4'/%3E%3Cpath d='M9 7.5h14a1.5 1.5 0 0 1 1.5 1.5v15L16 19.4 7.5 24V9A1.5 1.5 0 0 1 9 7.5Z' fill='%23F5B65C' stroke='%233E3428' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
@@ -29,5 +34,12 @@
 <script src="store.js"></script>
 <script src="demo-seed.js"></script>
 <script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+</script>
 </body>
 </html>
