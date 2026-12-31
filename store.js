@@ -208,18 +208,16 @@
       const lv = CONST.LEVELS[me.level];
       const count = charCount(review);
       if (count < lv.min) throw new Error('소감을 ' + lv.min + '자 이상 써 주세요. (지금 ' + count + '자)');
-      if (this.data.entries.some(function (e) { return e.userId === me.userId && e.status === 'active' && e.bookTitle.trim().toLowerCase() === title.toLowerCase(); })) throw new Error('이미 내 책장에 있는 책이에요. 다른 책으로 인증해 주세요.');
+      if (this.data.entries.some(function (e) { return e.userId === me.userId && (e.status === 'active' || e.status === 'pending') && e.bookTitle.trim().toLowerCase() === title.toLowerCase(); })) throw new Error('이미 내 책장에 있거나 승인 대기 중인 책이에요.');
       const nrm = normText(review);
       if (this.data.entries.some(function (e) { return e.userId === me.userId && normText(e.review) === nrm; })) throw new Error('전에 쓴 소감과 똑같아요. 이번 책에서 느낀 점을 새로 써 주세요.');
       const sentPts = sentence ? CONST.SENTENCE_BONUS : 0;
       const bonus = count >= lv.bonusAt ? CONST.LONG_BONUS : 0;
       const pts = CONST.ENTRY_BASE + sentPts + bonus;
-      const entry = { id: uuid(), userId: me.userId, bookTitle: title, bookAuthor: author, coverUrl: f.coverUrl || null, coverColor: f.coverColor || '#F2D3A7', sentence: sentence, review: review, charCount: count, pointsAwarded: pts, status: 'active', rejectReason: '', rejectedBy: '', rejectedAt: null, teacherComment: '', teacherCommentBy: '', teacherCommentAt: null, createdAt: nowIso() };
+      const entry = { id: uuid(), userId: me.userId, bookTitle: title, bookAuthor: author, coverUrl: f.coverUrl || null, coverColor: f.coverColor || '#F2D3A7', sentence: sentence, review: review, charCount: count, pointsAwarded: pts, status: 'pending', rejectReason: '', rejectedBy: '', rejectedAt: null, teacherComment: '', teacherCommentBy: '', teacherCommentAt: null, createdAt: nowIso() };
       this.data.entries.push(entry);
-      me.points += pts; me.earnedPoints += pts; me.updatedAt = nowIso();
-      this.data.pointLogs.push({ id: uuid(), userId: me.userId, delta: pts, reason: 'entry', refId: entry.id, createdAt: nowIso() });
       this._save();
-      return { entryId: entry.id, charCount: count, points: pts, base: CONST.ENTRY_BASE, sentence: sentPts, bonus: bonus };
+      return { entryId: entry.id, charCount: count, points: pts, base: CONST.ENTRY_BASE, sentence: sentPts, bonus: bonus, status: 'pending' };
     }
     async addComment(entryId, body) {
       const me = this._me(); if (!me) throw new Error('먼저 내 프로필을 만들어 주세요.');
@@ -372,18 +370,34 @@
       this._save();
       return { id: e.id, teacherComment: e.teacherComment, teacherCommentBy: e.teacherCommentBy, teacherCommentAt: e.teacherCommentAt };
     }
+    async teacherApprove(name, code, entryId) {
+      const t = await this._requireTeacher(name, code);
+      const e = this.data.entries.find(function (x) { return x.id === entryId; }); if (!e) throw new Error('인증 글을 찾을 수 없어요.');
+      const author = this._profileOf(e.userId);
+      if (!this._canManage(t, author)) throw new Error('담당 학생의 글만 승인할 수 있어요.');
+      if (e.status === 'active') throw new Error('이미 승인된 글이에요.');
+      const d = e.pointsAwarded;
+      e.status = 'active'; e.rejectReason = ''; e.rejectedBy = ''; e.rejectedAt = null;
+      author.points += d; author.earnedPoints += d; author.updatedAt = nowIso();
+      this.data.pointLogs.push({ id: uuid(), userId: author.userId, delta: d, reason: 'entry_approved', refId: e.id, createdAt: nowIso() });
+      this._save();
+      return { id: e.id, status: e.status, pointsAwarded: d };
+    }
     async teacherReject(name, code, entryId, reason) {
       const t = await this._requireTeacher(name, code);
       const e = this.data.entries.find(function (x) { return x.id === entryId; }); if (!e) throw new Error('인증 글을 찾을 수 없어요.');
       const author = this._profileOf(e.userId);
       if (!this._canManage(t, author)) throw new Error('담당 학생의 글만 반려할 수 있어요.');
       if (e.status === 'rejected') throw new Error('이미 반려된 글이에요.');
-      const d = e.pointsAwarded;
+      const wasActive = e.status === 'active';
+      const d = wasActive ? e.pointsAwarded : 0;
       e.status = 'rejected'; e.rejectReason = String(reason || '').trim().slice(0, 200); e.rejectedBy = t.name; e.rejectedAt = nowIso();
-      author.points = Math.max(0, author.points - d); author.earnedPoints = Math.max(0, author.earnedPoints - d); author.updatedAt = nowIso();
-      this.data.pointLogs.push({ id: uuid(), userId: author.userId, delta: -d, reason: 'rejected', refId: e.id, createdAt: nowIso() });
+      if (wasActive && d > 0) {
+        author.points = Math.max(0, author.points - d); author.earnedPoints = Math.max(0, author.earnedPoints - d); author.updatedAt = nowIso();
+        this.data.pointLogs.push({ id: uuid(), userId: author.userId, delta: -d, reason: 'rejected', refId: e.id, createdAt: nowIso() });
+      }
       this._save();
-      return { id: e.id, status: e.status, rejectReason: e.rejectReason, rejectedBy: e.rejectedBy, rejectedAt: e.rejectedAt };
+      return { id: e.id, status: e.status, rejectReason: e.rejectReason, rejectedBy: e.rejectedBy, rejectedAt: e.rejectedAt, deducted: d };
     }
     async teacherRestore(name, code, entryId) {
       const t = await this._requireTeacher(name, code);
@@ -666,6 +680,7 @@
       };
     }
     async teacherComment(name, code, entryId, comment) { return this.rpc('rc_teacher_comment', { p_name: name, p_code: code, p_entry_id: entryId, p_comment: comment }); }
+    async teacherApprove(name, code, entryId) { return this.rpc('rc_teacher_approve', { p_name: name, p_code: code, p_entry_id: entryId }); }
     async teacherReject(name, code, entryId, reason) { return this.rpc('rc_teacher_reject', { p_name: name, p_code: code, p_entry_id: entryId, p_reason: reason || '' }); }
     async teacherRestore(name, code, entryId) { return this.rpc('rc_teacher_restore', { p_name: name, p_code: code, p_entry_id: entryId }); }
     async teacherRewardSave(name, code, reward) { const r = await this.rpc('rc_teacher_reward_save', { p_name: name, p_code: code, p_reward_id: reward.id || null, p_goal_type: reward.goalType, p_goal_value: Number(reward.goalValue), p_title: reward.title, p_memo: reward.memo || '' }); return { id: r.id, teacherName: r.teacher_name, goalType: r.goal_type, goalValue: r.goal_value, title: r.title, memo: r.memo || '', createdAt: r.created_at, updatedAt: r.updated_at }; }

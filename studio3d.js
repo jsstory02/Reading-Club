@@ -15,11 +15,11 @@
   ];
 
   const RIDES = [
-    { id: '', name: '없음', emoji: '✨', defaultPose: null },
-    { id: 'ride_chair', name: '원목 의자', emoji: '🪑', defaultPose: 'sit' },
-    { id: 'ride_sofa', name: '포근 소파', emoji: '🛋️', defaultPose: 'sit' },
-    { id: 'ride_bed', name: '구름 침대', emoji: '🛏️', defaultPose: 'lie' },
-    { id: 'ride_car', name: '붕붕 자동차', emoji: '🚗', defaultPose: 'sit' },
+    { id: '', name: '없음', emoji: '✨', defaultPose: null, allowedPoses: ['stand', 'sit', 'lie'] },
+    { id: 'ride_chair', name: '원목 의자', emoji: '🪑', defaultPose: 'sit', allowedPoses: ['sit'] },
+    { id: 'ride_sofa', name: '포근 소파', emoji: '🛋️', defaultPose: 'sit', allowedPoses: ['sit'] },
+    { id: 'ride_bed', name: '구름 침대', emoji: '🛏️', defaultPose: 'lie', allowedPoses: ['lie'] },
+    { id: 'ride_car', name: '붕붕 자동차', emoji: '🚗', defaultPose: 'sit', allowedPoses: ['sit'] },
   ];
 
   const BG_COLORS = {

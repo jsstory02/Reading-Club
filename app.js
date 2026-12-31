@@ -187,9 +187,11 @@
     html += '<header class="entry-head">' + avatar(a.animal, a.equipped, 44) +
       '<div class="who"><div class="who-line"><strong class="who-name">' + esc(a.nickname) + '</strong>' + levelChip(a.level) + teacherChip(a.teacherName) + '</div>' +
       '<div class="who-time">' + timeAgo(e.createdAt) + (newCmt ? '<span class="new-badge">새 소식</span>' : '') + '</div></div>' +
-      (e.status === 'active' ? ptsChip(e.pointsAwarded) : '<span class="chip chip-rejected">반려됨</span>') + '</header>';
-    if (e.status === 'rejected') {
-      html += '<div class="reject-note">⚠️ 선생님 확인에서 반려됐어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + ' <span class="reject-pts">-' + num(e.pointsAwarded) + 'P</span></div>';
+      (e.status === 'active' ? ptsChip(e.pointsAwarded) : (e.status === 'pending' ? '<span class="chip chip-pending">승인 대기</span>' : '<span class="chip chip-rejected">반려됨</span>')) + '</header>';
+    if (e.status === 'pending') {
+      html += '<div class="pending-note">⏳ 선생님 확인 중이에요. 승인되면 <strong>+' + num(e.pointsAwarded) + 'P</strong>가 지급돼요!</div>';
+    } else if (e.status === 'rejected') {
+      html += '<div class="reject-note">⚠️ 선생님 확인에서 반려됐어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + '</div>';
     }
     html += '<div class="book-row">' + bookCover(e.coverUrl, e.coverColor, e.title, 56, 78) +
       '<div class="book-meta"><div class="book-title">' + esc(e.title) + '</div>' + (e.author ? '<div class="book-author">' + esc(e.author) + '</div>' : '') +
@@ -805,7 +807,7 @@
       }
       return '<div class="shop-item card' + (equipped ? ' on' : '') + (owned ? ' owned' : '') + (trying ? ' trying' : '') + '"><div class="si-prev" data-action="shop-preview" data-id="' + it.id + '" style="cursor:pointer" title="눌러서 미리보기">' + avatar(me.animal, prev, 78) + '</div><div class="si-name">' + esc(it.name) + '</div><div class="si-bottom">' + bottom + '</div></div>';
     }).join('') + '</div>';
-    html += '<p class="shop-tip">포인트는 독서 인증(+' + C.ENTRY_BASE + 'P) · 기억에 남는 문장(+' + C.SENTENCE_BONUS + 'P) · 길게 쓰기(+' + C.LONG_BONUS + 'P) · 친구 댓글(+' + C.COMMENT_POINT + 'P, 하루 ' + C.COMMENT_DAILY_MAX + '번)으로 모아요.</p>';
+    html += '<p class="shop-tip">포인트는 독서 인증(+' + C.ENTRY_BASE + 'P) · 기억에 남는 문장(+' + C.SENTENCE_BONUS + 'P) · 길게 쓰기(+' + C.LONG_BONUS + 'P)를 <strong>선생님이 승인하면</strong> 지급돼요. 친구 댓글은 +' + C.COMMENT_POINT + 'P(하루 ' + C.COMMENT_DAILY_MAX + '번).</p>';
     html += '</section>';
     return html;
   }
@@ -834,12 +836,21 @@
     const draft = t.commentDrafts[e.id] !== undefined ? t.commentDrafts[e.id] : (e.teacherComment || '');
     let html = '<article class="t-entry card' + (e.status === 'rejected' ? ' rejected' : '') + '" data-tentry="' + e.id + '">' +
       '<header class="entry-head">' + avatar(e.animal, e.equipped, 40) + '<div class="who"><div class="who-line"><strong class="who-name">' + esc(e.nickname) + '</strong>' + levelChip(e.level) + teacherChip(e.teacherName) + '</div><div class="who-time">' + fmtDateTime(e.createdAt) + ' · ' + e.charCount + '자</div></div>' +
-      (e.status === 'active' ? ptsChip(e.pointsAwarded) : '<span class="chip chip-rejected">반려됨</span>') + '</header>' +
+      (e.status === 'active' ? ptsChip(e.pointsAwarded) : (e.status === 'pending' ? '<span class="chip chip-pending">승인 대기 · +' + num(e.pointsAwarded) + 'P 예정</span>' : '<span class="chip chip-rejected">반려됨</span>')) + '</header>' +
       '<div class="book-row">' + bookCover(e.coverUrl, e.coverColor, e.title, 48, 66) + '<div class="book-meta"><div class="book-title">' + esc(e.title) + '</div>' + (e.author ? '<div class="book-author">' + esc(e.author) + '</div>' : '') + '<div class="book-date">댓글 ' + e.commentCount + ' · 공감 ' + e.reactionCount + '</div></div></div>' +
       sentenceBlock(e) + '<div class="review-block"><div class="quote-label">읽은 후 소감</div><p class="review-text">' + esc(e.review).replace(/\n/g, '<br>') + '</p></div>';
     if (e.status === 'rejected') {
-      html += '<div class="reject-note">⚠️ ' + esc(e.rejectedBy) + ' 쌤이 반려했어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + ' <span class="reject-pts">-' + num(e.pointsAwarded) + 'P</span> <button type="button" class="link-btn" data-action="teacher-restore" data-entry="' + e.id + '">반려 취소</button></div>';
+      html += '<div class="reject-note">⚠️ ' + esc(e.rejectedBy) + ' 쌤이 반려했어요' + (e.rejectReason ? ' · ' + esc(e.rejectReason) : '') + ' <button type="button" class="link-btn" data-action="teacher-restore" data-entry="' + e.id + '">승인하고 되돌리기</button></div>';
       if (e.teacherComment) html += teacherCommentBlock({ teacherComment: e.teacherComment, teacherCommentBy: e.teacherCommentBy, teacherCommentAt: e.teacherCommentAt });
+    } else if (e.status === 'pending') {
+      html += '<div class="t-actions"><label class="f-label small">선생님 코멘트 <span class="opt">(선택)</span></label>' +
+        '<textarea class="f-textarea t-comment-input" data-tcomment="' + e.id + '" rows="2" maxlength="300" placeholder="따뜻한 한마디를 남겨 주세요">' + esc(draft) + '</textarea>' +
+        '<div class="t-action-row"><button type="button" class="btn btn-small btn-primary" data-action="teacher-approve" data-entry="' + e.id + '">✅ 승인 · +' + num(e.pointsAwarded) + 'P 지급</button>' +
+        '<button type="button" class="btn btn-small btn-ghost danger" data-action="teacher-reject-open" data-entry="' + e.id + '">반려하기</button></div>';
+      if (t.rejectOpen === e.id) {
+        html += '<div class="reject-form"><input type="text" class="f-input" data-treject="1" maxlength="200" placeholder="반려 사유 (선택) 예: 성의 있게 다시 써 주세요" value="' + esc(t.rejectReason) + '"><div class="t-action-row"><button type="button" class="btn btn-small btn-danger" data-action="teacher-reject-confirm" data-entry="' + e.id + '">반려 확정 (0P 지급)</button><button type="button" class="link-btn" data-action="teacher-reject-cancel">취소</button></div></div>';
+      }
+      html += '</div>';
     } else {
       if (e.teacherComment) html += teacherCommentBlock({ teacherComment: e.teacherComment, teacherCommentBy: e.teacherCommentBy, teacherCommentAt: e.teacherCommentAt });
       html += '<div class="t-actions"><label class="f-label small">선생님 코멘트 <span class="opt">(선택)</span></label>' +
@@ -869,11 +880,13 @@
     html += '<div class="seg seg' + tabs.length + ' teacher-tabs">' + tabs.map(function (x) { return '<button type="button" class="seg-btn' + (t.tab === x[0] ? ' on' : '') + '" data-action="teacher-tab" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
 
     if (t.tab === 'entries') {
+      const pendingCount = d.entries.filter(function (e) { return e.status === 'pending'; }).length;
       let list = d.entries.slice();
-      if (t.filter === 'need') list = list.filter(function (e) { return e.status === 'active' && !e.teacherComment; });
+      if (t.filter === 'pending') list = list.filter(function (e) { return e.status === 'pending'; });
+      else if (t.filter === 'need') list = list.filter(function (e) { return e.status === 'active' && !e.teacherComment; });
       else if (t.filter === 'rejected') list = list.filter(function (e) { return e.status === 'rejected'; });
       html += '<div class="chips t-filters">' +
-        [['all', '전체'], ['need', '코멘트 전'], ['rejected', '반려됨']].map(function (f) { return '<button type="button" class="chip-btn' + (t.filter === f[0] ? ' on' : '') + '" data-action="teacher-filter" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
+        [['pending', '승인 대기' + (pendingCount ? ' (' + pendingCount + ')' : '')], ['all', '전체'], ['need', '코멘트 전'], ['rejected', '반려됨']].map(function (f) { return '<button type="button" class="chip-btn' + (t.filter === f[0] ? ' on' : '') + '" data-action="teacher-filter" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
       if (!list.length) html += emptyState('📭', '살펴볼 인증이 없어요', '학생이 책을 인증하면 여기에 모여요.', '', '');
       else html += '<div class="t-entries">' + list.map(teacherEntryCard).join('') + '</div>';
     } else if (t.tab === 'students') {
@@ -939,8 +952,8 @@
       const parts = ['기본 ' + C.ENTRY_BASE + 'P'];
       if (r.sentence) parts.push('기억 문장 +' + r.sentence + 'P');
       if (r.bonus) parts.push('길게 쓰기 +' + r.bonus + 'P');
-      inner = '<div class="modal-emoji">🎉</div><h3 class="modal-title">인증 완료!</h3><p class="modal-sub">「' + esc(m.title) + '」</p>' +
-        '<div class="result-pts">+' + num(r.points) + 'P</div><p class="result-break">' + parts.join(' · ') + '</p>' +
+      inner = '<div class="modal-emoji">⏳</div><h3 class="modal-title">제출 완료!</h3><p class="modal-sub">「' + esc(m.title) + '」</p>' +
+        '<div class="result-pts">승인 후 +' + num(r.points) + 'P</div><p class="result-break">선생님이 확인·승인하면 지급돼요 · ' + parts.join(' · ') + '</p>' +
         '<div class="modal-btns"><button type="button" class="btn btn-ghost" data-action="modal-close">한 권 더 기록하기</button><button type="button" class="btn btn-primary" data-action="modal-goto-shelf">내 책장 보기</button></div>';
     } else if (m.type === 'buy') {
       const it = CH.ITEM_MAP[m.itemId];
@@ -1038,9 +1051,20 @@
           '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="3.14" data-pitch="0.14">뒷모습</button>' +
           '<button type="button" class="chip-btn" data-action="studio-angle" data-yaw="0.4" data-pitch="0.65">위에서</button>' +
           '</div>' +
-          '<h3 class="sub-title" style="margin-top:14px">자세 고르기</h3>' +
+          '<h3 class="sub-title" style="margin-top:14px">자세 고르기' +
+            (function () {
+              const rm = ((window.RC_STUDIO3D && window.RC_STUDIO3D.RIDES) || []).find(function (x) { return x.id === (st.ride || ''); });
+              if (rm && rm.allowedPoses && rm.allowedPoses.length === 1) {
+                const pm = poses.find(function (x) { return x.id === rm.allowedPoses[0]; });
+                return ' <span class="opt">(' + esc(rm.name) + '는 ' + (pm ? pm.name : '') + ' 전용)</span>';
+              }
+              return '';
+            })() +
+          '</h3>' +
           '<div class="seg seg3">' + poses.map(function (p) {
-            return '<button type="button" class="seg-btn' + (st.pose === p.id ? ' on' : '') + '" data-action="studio-pose" data-v="' + p.id + '">' + p.emoji + ' ' + p.name + '</button>';
+            const rm = ((window.RC_STUDIO3D && window.RC_STUDIO3D.RIDES) || []).find(function (x) { return x.id === (st.ride || ''); });
+            const allowed = !rm || !rm.allowedPoses || rm.allowedPoses.indexOf(p.id) >= 0;
+            return '<button type="button" class="seg-btn' + (st.pose === p.id ? ' on' : '') + '" data-action="studio-pose" data-v="' + p.id + '"' + (allowed ? '' : ' disabled') + '>' + p.emoji + ' ' + p.name + '</button>';
           }).join('') + '</div>'
         : '<div class="studio2d-stage">' + avatar(me.animal, effEq, 240) + '</div>' +
           '<p class="hint studio-hint">2D 동화 일러스트로 전체 조합을 한눈에 보고 있어요!</p>'
@@ -1421,13 +1445,24 @@
         await ensureTeacherDash(); toast(val.trim() ? '선생님 코멘트를 남겼어요 💛' : '코멘트를 지웠어요.'); render(true);
       });
     },
+    'teacher-approve': function (el) {
+      const t = teacherState(); const id = el.dataset.entry;
+      withBusy(async function () {
+        const res = await S.store.teacherApprove(t.name, t.code, id);
+        await ensureTeacherDash();
+        toast('승인 완료! +' + num(res.pointsAwarded || res.points_awarded || 0) + 'P를 지급했어요.');
+        render(true);
+      });
+    },
     'teacher-reject-open': function (el) { const t = teacherState(); t.rejectOpen = el.dataset.entry; t.rejectReason = ''; render(true); },
     'teacher-reject-cancel': function () { const t = teacherState(); t.rejectOpen = null; t.rejectReason = ''; render(true); },
     'teacher-reject-confirm': function (el) {
       const t = teacherState(); const id = el.dataset.entry;
       withBusy(async function () {
-        await S.store.teacherReject(t.name, t.code, id, t.rejectReason || '');
-        await ensureTeacherDash(); toast('인증을 반려하고 포인트를 회수했어요.'); render(true);
+        const r = await S.store.teacherReject(t.name, t.code, id, t.rejectReason || '');
+        await ensureTeacherDash();
+        toast(r && r.deducted > 0 ? '인증을 반려하고 포인트를 회수했어요.' : '인증을 반려했어요. (지급된 포인트 없음)');
+        render(true);
       });
     },
     'teacher-restore': function (el) {
